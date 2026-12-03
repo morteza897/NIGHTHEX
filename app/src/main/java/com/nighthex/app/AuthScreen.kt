@@ -1,3 +1,4 @@
+
 package com.nighthex.app
 
 import androidx.compose.foundation.layout.*
@@ -9,7 +10,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun AuthScreen(
@@ -22,12 +22,8 @@ fun AuthScreen(
 
     val state by authViewModel.state.collectAsState()
 
-    LaunchedEffect(state.success, state.message) {
-        if (state.success && state.message.contains(
-                "Authentication successful",
-                ignoreCase = true
-            )
-        ) {
+    LaunchedEffect(state.authenticated) {
+        if (state.authenticated) {
             onAuthenticated()
         }
     }
@@ -61,7 +57,8 @@ fun AuthScreen(
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.loading
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -72,7 +69,8 @@ fun AuthScreen(
             label = { Text("Password") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.loading
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -90,7 +88,8 @@ fun AuthScreen(
         ) {
             Text(
                 if (state.loading) "Please wait..."
-                else if (isRegister) "Create account" else "Sign in"
+                else if (isRegister) "Create account"
+                else "Sign in"
             )
         }
 
@@ -98,17 +97,26 @@ fun AuthScreen(
             onClick = {
                 isRegister = !isRegister
             },
+            enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                if (isRegister) "Already have an account? Sign in"
-                else "Create a new account"
+                if (isRegister)
+                    "Already have an account? Sign in"
+                else
+                    "Create a new account"
             )
         }
 
         if (state.message.isNotBlank()) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text(state.message)
+            Text(
+                text = state.message,
+                color = if (state.success)
+                    MaterialTheme.colorScheme.primary
+                else
+                    MaterialTheme.colorScheme.error
+            )
         }
     }
 }
