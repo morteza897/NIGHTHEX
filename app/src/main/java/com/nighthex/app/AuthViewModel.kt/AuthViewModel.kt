@@ -4,15 +4,16 @@ package com.nighthex.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AuthState(
     val loading: Boolean = false,
     val message: String = "",
-    val success: Boolean = false
+    val success: Boolean = false,
+    val authenticated: Boolean = false
 )
 
 class AuthViewModel : ViewModel() {
@@ -58,10 +59,15 @@ class AuthViewModel : ViewModel() {
                 }
             }
 
+            val loggedIn = !register &&
+                result.success &&
+                !result.accessToken.isNullOrBlank()
+
             _state.value = AuthState(
                 loading = false,
                 message = result.message,
-                success = result.success
+                success = result.success,
+                authenticated = loggedIn
             )
         }
     }
