@@ -37,11 +37,19 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            var isAuthenticated by remember {
+                mutableStateOf(false)
+            }
+
             NighthexApp(
                 language = language,
                 onLanguageChange = {
                     language = it
                     prefs.edit().putString("language", it).apply()
+                },
+                isAuthenticated = isAuthenticated,
+                onAuthenticated = {
+                    isAuthenticated = true
                 }
             )
         }
@@ -51,7 +59,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun NighthexApp(
     language: String,
-    onLanguageChange: (String) -> Unit
+    onLanguageChange: (String) -> Unit,
+    isAuthenticated: Boolean,
+    onAuthenticated: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val fa = language == "fa"
@@ -68,78 +78,84 @@ fun NighthexApp(
                 secondary = Olive
             )
         ) {
-            Scaffold(
-                containerColor = Black,
-                bottomBar = {
-                    NavigationBar(
-                        containerColor = Green,
-                        contentColor = LightGreen
-                    ) {
-                        val items = if (fa) {
-                            listOf(
-                                Triple("⌂", "خانه", 0),
-                                Triple("✉", "پیام‌ها", 1),
-                                Triple("♙", "اعضا", 2),
-                                Triple("▤", "کانال‌ها", 3),
-                                Triple("⚙", "تنظیمات", 4)
-                            )
-                        } else {
-                            listOf(
-                                Triple("⌂", "Home", 0),
-                                Triple("✉", "Chats", 1),
-                                Triple("♙", "Members", 2),
-                                Triple("▤", "Channels", 3),
-                                Triple("⚙", "Settings", 4)
-                            )
-                        }
-
-                        items.forEach { item ->
-                            NavigationBarItem(
-                                selected = selectedTab == item.third,
-                                onClick = {
-                                    selectedTab = item.third
-                                },
-                                icon = {
-                                    Text(
-                                        item.first,
-                                        fontSize = 23.sp
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        item.second,
-                                        fontSize = 10.sp
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = LightGreen,
-                                    selectedTextColor = LightGreen,
-                                    indicatorColor = Olive,
-                                    unselectedIconColor = Color.Gray,
-                                    unselectedTextColor = Color.Gray
+            if (!isAuthenticated) {
+                AuthScreen(
+                    onAuthenticated = onAuthenticated
+                )
+            } else {
+                Scaffold(
+                    containerColor = Black,
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = Green,
+                            contentColor = LightGreen
+                        ) {
+                            val items = if (fa) {
+                                listOf(
+                                    Triple("⌂", "خانه", 0),
+                                    Triple("✉", "پیام‌ها", 1),
+                                    Triple("♙", "اعضا", 2),
+                                    Triple("▤", "کانال‌ها", 3),
+                                    Triple("⚙", "تنظیمات", 4)
                                 )
-                            )
+                            } else {
+                                listOf(
+                                    Triple("⌂", "Home", 0),
+                                    Triple("✉", "Chats", 1),
+                                    Triple("♙", "Members", 2),
+                                    Triple("▤", "Channels", 3),
+                                    Triple("⚙", "Settings", 4)
+                                )
+                            }
+
+                            items.forEach { item ->
+                                NavigationBarItem(
+                                    selected = selectedTab == item.third,
+                                    onClick = {
+                                        selectedTab = item.third
+                                    },
+                                    icon = {
+                                        Text(
+                                            item.first,
+                                            fontSize = 23.sp
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            item.second,
+                                            fontSize = 10.sp
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = LightGreen,
+                                        selectedTextColor = LightGreen,
+                                        indicatorColor = Olive,
+                                        unselectedIconColor = Color.Gray,
+                                        unselectedTextColor = Color.Gray
+                                    )
+                                )
+                            }
                         }
                     }
-                }
-            ) { padding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .background(Black)
-                ) {
-                    TopHeader(fa)
+                ) { padding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .background(Black)
+                    ) {
+                        TopHeader(fa)
 
-                    when (selectedTab) {
-                        0 -> HomeScreen(fa)
-                        1 -> MessagesScreen(fa)
-                        2 -> MembersScreen(fa)
-                        3 -> ChannelsScreen(fa)
-                        4 -> SettingsScreen(
-                            language = language,
-                            onLanguageChange = onLanguageChange
-                        )
+                        when (selectedTab) {
+                            0 -> HomeScreen(fa)
+                            1 -> MessagesScreen(fa)
+                            2 -> MembersScreen(fa)
+                            3 -> ChannelsScreen(fa)
+                            4 -> SettingsScreen(
+                                language = language,
+                                onLanguageChange = onLanguageChange
+                            )
+                        }
                     }
                 }
             }
@@ -217,10 +233,7 @@ fun NightCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 6.dp)
-            .background(
-                Green,
-                RoundedCornerShape(15.dp)
-            )
+            .background(Green, RoundedCornerShape(15.dp))
             .padding(17.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
