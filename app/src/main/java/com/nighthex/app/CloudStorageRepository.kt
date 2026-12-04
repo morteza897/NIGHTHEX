@@ -53,48 +53,46 @@ object CloudStorageRepository {
 
     fun listFiles(token: String, userId: String): CloudStorageResult<List<CloudFile>> {
         if (token.isBlank() || userId.isBlank()) return CloudStorageResult(error = "Sign in to view cloud files.")
-        var connection: HttpURLConnection? = null
+        var activeConnection: HttpURLConnection? = null
         return try {
-            connection = open("object/list/$BUCKET", token, "POST")
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            val files = buildList {
-                var offset = 0
-                while (true) {
-                    val body = JSONObject()
-                        .put("prefix", "$userId/")
-                        .put("limit", 100)
-                        .put("offset", offset)
-                        .put("sortBy", JSONObject().put("column", "updated_at").put("order", "desc"))
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    if (code !in 200..299) return CloudStorageResult(error = "Cloud files could not be loaded ($code).")
-                    val array = JSONArray(response)
-                    for (i in 0 until array.length()) {
-                        val item = array.getJSONObject(i)
-                        val metadata = item.optJSONObject("metadata") ?: JSONObject()
-                        val name = item.optString("name")
-                        if (name.isNotBlank() && !name.contains('/')) {
-                            add(CloudFile(name, metadata.optLong("size", 0L),
-                                metadata.optString("mimetype", "application/octet-stream"),
-                                item.optString("updated_at")))
-                        }
+            val files = mutableListOf<CloudFile>()
+            var offset = 0
+            while (true) {
+                val pageConnection = open("object/list/$BUCKET", token, "POST")
+                activeConnection = pageConnection
+                pageConnection.doOutput = true
+                pageConnection.setRequestProperty("Content-Type", "application/json")
+                val body = JSONObject()
+                    .put("prefix", "$userId/")
+                    .put("limit", 100)
+                    .put("offset", offset)
+                    .put("sortBy", JSONObject().put("column", "updated_at").put("order", "desc"))
+                pageConnection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = pageConnection.responseCode
+                val stream = if (code in 200..299) pageConnection.inputStream else pageConnection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) return CloudStorageResult(error = "Cloud files could not be loaded ($code).")
+                val array = JSONArray(response)
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    val metadata = item.optJSONObject("metadata") ?: JSONObject()
+                    val name = item.optString("name")
+                    if (name.isNotBlank() && !name.contains('/')) {
+                        files.add(CloudFile(name, metadata.optLong("size", 0L),
+                            metadata.optString("mimetype", "application/octet-stream"),
+                            item.optString("updated_at")))
                     }
-                    if (array.length() < 100) break
-                    offset += array.length()
-                    connection.disconnect()
-                    connection = open("object/list/$BUCKET", token, "POST")
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json")
                 }
+                pageConnection.disconnect()
+                activeConnection = null
+                if (array.length() < 100) break
+                offset += array.length()
             }
             CloudStorageResult(value = files)
         } catch (e: Exception) {
             CloudStorageResult(error = e.message ?: "Cloud storage connection failed.")
         } finally {
-            connection?.disconnect()
+            activeConnection?.disconnect()
         }
     }
 
@@ -115,22 +113,23 @@ object CloudStorageRepository {
         var connection: HttpURLConnection? = null
         return try {
             val path = "object/$BUCKET/${encodePath(userId)}/${encodePath(safeName)}"
-            connection = open(path, token, "POST")
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", contentType.ifBlank { "application/octet-stream" })
-            connection.setRequestProperty("x-upsert", "false")
+            val uploadConnection = open(path, token, "POST")
+            connection = uploadConnection
+            uploadConnection.doOutput = true
+            uploadConnection.setRequestProperty("Content-Type", contentType.ifBlank { "application/octet-stream" })
+            uploadConnection.setRequestProperty("x-upsert", "false")
             if (contentLength != null && contentLength >= 0L) {
-                connection.setFixedLengthStreamingMode(contentLength)
+                uploadConnection.setFixedLengthStreamingMode(contentLength)
             } else {
-                connection.setChunkedStreamingMode(64 * 1024)
+                uploadConnection.setChunkedStreamingMode(64 * 1024)
             }
             input.use { source ->
-                connection.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
+                uploadConnection.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
             }
-            val code = connection.responseCode
+            val code = uploadConnection.responseCode
             if (code in 200..299) CloudStorageResult(value = true)
             else {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val detail = uploadConnection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 CloudStorageResult(error = "File upload failed ($code).${detail.take(240)}")
             }
         } catch (e: Exception) {
@@ -152,18 +151,22 @@ object CloudStorageRepository {
     fun downloadFile(
         token: String,
         userId: String,
-        fileName: String
-    ): CloudStorageResult<ByteArray> {
+        fileName: String,
+        destination: java.io.OutputStream
+    ): CloudStorageResult<Boolean> {
         val safeName = safeFileName(fileName)
             ?: return CloudStorageResult(error = "Invalid file name.")
         if (token.isBlank() || userId.isBlank()) return CloudStorageResult(error = "Sign in to download files.")
         var connection: HttpURLConnection? = null
         return try {
             val path = "object/$BUCKET/${encodePath(userId)}/${encodePath(safeName)}"
-            connection = open(path, token, "GET")
-            val code = connection.responseCode
-            if (code in 200..299) CloudStorageResult(value = connection.inputStream.use { it.readBytes() })
-            else CloudStorageResult(error = "File download failed ($code).")
+            val downloadConnection = open(path, token, "GET")
+            connection = downloadConnection
+            val code = downloadConnection.responseCode
+            if (code in 200..299) {
+                downloadConnection.inputStream.use { source -> source.copyTo(destination, 64 * 1024) }
+                CloudStorageResult(value = true)
+            } else CloudStorageResult(error = "File download failed ($code).")
         } catch (e: Exception) {
             CloudStorageResult(error = e.message ?: "File download failed.")
         } finally {
