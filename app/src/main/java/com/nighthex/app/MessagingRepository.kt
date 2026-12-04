@@ -236,38 +236,23 @@ object MessagingRepository {
         recipientUsername: String
     ): RepositoryResult<String> {
         if (recipientUsername.isBlank()) return RepositoryResult(error = "Username is required.")
-        val lookup = request(
-            "user_profiles?username=eq.${encoded(recipientUsername.trim())}&select=id&limit=1",
-            token
-        )
-        val raw = lookup.value ?: return RepositoryResult(error = lookup.error)
-        val recipientId = try {
-            val rows = JSONArray(raw)
-            if (rows.length() == 0) null else rows.getJSONObject(0).optString("id")
-        } catch (_: Exception) { null }
-        if (recipientId.isNullOrBlank()) return RepositoryResult(error = "Member was not found.")
-        if (recipientId == ownerId) return RepositoryResult(error = "You cannot start a chat with yourself.")
-
-        val created = request(
-            "conversations?select=id",
+        // The server performs lookup, authorization and both membership inserts in one transaction.
+        // ownerId is retained in the method signature for existing UI callers; auth.uid() is authoritative.
+        val result = request(
+            "rpc/create_direct_conversation",
             token,
             "POST",
-            JSONObject().put("kind", "direct").put("title", recipientUsername.trim()).put("created_by", ownerId),
-            "return=representation"
+            JSONObject().put("recipient_username", recipientUsername.trim())
         )
-        val createdRaw = created.value ?: return RepositoryResult(error = created.error)
-        val conversationId = try {
-            JSONArray(createdRaw).getJSONObject(0).getString("id")
-        } catch (_: Exception) { return RepositoryResult(error = "Conversation could not be created.") }
-
-        val member = request(
-            "conversation_members",
-            token,
-            "POST",
-            JSONObject().put("conversation_id", conversationId).put("user_id", recipientId),
-            "return=minimal"
-        )
-        return if (member.isSuccess) RepositoryResult(value = conversationId)
-        else RepositoryResult(error = member.error ?: "Could not add conversation member.")
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val conversationId = org.json.JSONTokener(raw).nextValue()?.toString().orEmpty()
+                .trim('"')
+            if (conversationId.isBlank() || conversationId == "null") {
+                RepositoryResult(error = "Conversation could not be created.")
+            } else RepositoryResult(value = conversationId)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Conversation response could not be read.")
+        }
     }
 }
