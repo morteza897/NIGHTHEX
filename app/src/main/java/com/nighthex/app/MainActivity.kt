@@ -1011,8 +1011,8 @@ private fun SettingsScreen(
                     fontSize = 10.sp
                 )
                 Text(
-                    if (fa) "حداکثر حجم هر فایل: ۲۰ مگابایت"
-                    else "Maximum file size: 20 MB",
+                    if (fa) "برنامه سقف حجمی برای فایل تعیین نمی‌کند؛ محدودیت سرویس ابری ممکن است اعمال شود."
+                    else "The app sets no file-size cap; cloud provider limits may still apply.",
                     color = palette.muted,
                     fontSize = 10.sp
                 )
