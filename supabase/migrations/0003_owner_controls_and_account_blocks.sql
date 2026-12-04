@@ -227,6 +227,36 @@ with check (
     and public.is_channel_member(channel_id)
 );
 
+
+-- Suspended accounts cannot browse public channel content or user profiles.
+drop policy if exists "Public channel posts and private member posts are visible" on public.channel_posts;
+create policy "Active accounts can read public posts and private member posts"
+on public.channel_posts for select to authenticated
+using (
+    public.is_account_active()
+    and exists (
+        select 1 from public.channels c
+        where c.id = channel_id
+          and (not c.is_private or public.is_channel_member(c.id))
+    )
+);
+
+drop policy if exists "Users can view profiles" on public.user_profiles;
+create policy "Active users can view profiles"
+on public.user_profiles for select to authenticated
+using (public.is_account_active());
+
+drop policy if exists "Users can create their own profile" on public.user_profiles;
+create policy "Active users can create their own profile"
+on public.user_profiles for insert to authenticated
+with check (public.is_account_active() and auth.uid() = id);
+
+drop policy if exists "Users can update their own profile" on public.user_profiles;
+create policy "Active users can update their own profile"
+on public.user_profiles for update to authenticated
+using (public.is_account_active() and auth.uid() = id)
+with check (public.is_account_active() and auth.uid() = id);
+
 -- To appoint the first owner, insert their auth.users UUID into app_admins
 -- from the Supabase SQL editor (never from the Android app).
 -- app_admins has no client-facing SELECT/INSERT/UPDATE/DELETE policy.
