@@ -25,6 +25,43 @@ class AuthViewModel : ViewModel() {
     private val _state = MutableStateFlow(AuthState())
     val state: StateFlow<AuthState> = _state
 
+    fun restoreSession(refreshToken: String) {
+        if (_state.value.loading || _state.value.authenticated) return
+        viewModelScope.launch {
+            _state.value = AuthState(loading = true)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SupabaseAuth.refreshSession(refreshToken)
+                }
+                val token = result.accessToken
+                val userId = result.userId
+                if (!result.success || token.isNullOrBlank() || userId.isNullOrBlank()) {
+                    _state.value = AuthState(message = "Session expired. Please sign in again.")
+                    return@launch
+                }
+                val profile = withContext(Dispatchers.IO) {
+                    UserProfileRepository.getProfile(userId, token)
+                }
+                _state.value = AuthState(
+                    success = true,
+                    authenticated = true,
+                    message = "Session restored.",
+                    userId = userId,
+                    accessToken = token,
+                    refreshToken = result.refreshToken ?: refreshToken,
+                    profile = profile,
+                    accountLanguage = profile?.language ?: "fa"
+                )
+            } catch (e: Exception) {
+                _state.value = AuthState(message = e.message ?: "Could not restore session.")
+            }
+        }
+    }
+
+    fun signOut() {
+        _state.value = AuthState()
+    }
+
     fun register(email: String, password: String) = authenticate(email, password, true)
     fun login(email: String, password: String) = authenticate(email, password, false)
 
