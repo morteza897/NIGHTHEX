@@ -681,6 +681,9 @@ private fun ContactsScreen(
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var ownUsername by remember { mutableStateOf("") }
+    var groupTitle by remember { mutableStateOf("") }
+    var groupMembers by remember { mutableStateOf("") }
+    var groupLoading by remember { mutableStateOf(false) }
     LaunchedEffect(userId, accessToken) {
         val profile = withContext(Dispatchers.IO) { UserProfileRepository.getProfile(userId, accessToken) }
         ownUsername = profile?.username ?: "member_" + userId.replace("-", "").take(10)
@@ -728,6 +731,47 @@ private fun ContactsScreen(
             Text(status, color = palette.muted, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 10.dp))
         }
+        Spacer(Modifier.height(22.dp))
+        ScreenTitle(
+            if (fa) "گروه جدید" else "New group",
+            if (fa) "با شناسه کاربری اعضا یک گفت‌وگوی گروهی بساز" else "Start a group conversation with member usernames",
+            palette
+        )
+        OutlinedTextField(
+            value = groupTitle,
+            onValueChange = { groupTitle = it.take(60) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(if (fa) "نام گروه" else "Group name") }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = groupMembers,
+            onValueChange = { groupMembers = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            label = { Text(if (fa) "شناسه اعضا با ویرگول جدا شود" else "Member usernames, separated by commas") }
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !groupLoading && groupMembers.isNotBlank(),
+            onClick = {
+                groupLoading = true
+                status = ""
+                scope.launch {
+                    val members = groupMembers.split(',', '\n', ';').map { it.trim() }.filter { it.isNotBlank() }
+                    val result = withContext(Dispatchers.IO) {
+                        MessagingRepository.createGroupConversation(accessToken, groupTitle, members)
+                    }
+                    groupLoading = false
+                    if (result.isSuccess) {
+                        onConversationCreated(result.value!!, groupTitle.ifBlank { if (fa) "گروه جدید" else "New group" })
+                    } else status = result.error.orEmpty()
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+        ) { Text(if (groupLoading) "…" else if (fa) "ساخت گروه" else "Create group") }
         Text(
             if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NATHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
             else "The person must already have a NATHEX account. Use their exact username.",
