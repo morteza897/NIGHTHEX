@@ -106,18 +106,33 @@ object MessagingRepository {
     }
 
 
-    fun loadMainChannelPosts(token: String): RepositoryResult<List<ChatMessage>> =
-        loadMessages("main_channel_posts?deleted_at=is.null&select=id,author_id,body,created_at&order=created_at.asc", token)
+    private fun mainChannelId(token: String): RepositoryResult<String> {
+        val result = request("rpc/get_main_channel_id", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val id = org.json.JSONTokener(raw).nextValue()?.toString().orEmpty().trim('"')
+            if (id.isBlank() || id == "null") RepositoryResult(error = "Main channel is not available.")
+            else RepositoryResult(value = id)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Main channel response could not be read.")
+        }
+    }
+
+    fun loadMainChannelPosts(token: String): RepositoryResult<List<ChatMessage>> {
+        val channel = mainChannelId(token)
+        val id = channel.value ?: return RepositoryResult(error = channel.error)
+        return loadChannelPosts(token, id)
+    }
 
     fun sendMainChannelPost(
         token: String,
         authorId: String,
         body: String
-    ): RepositoryResult<Boolean> = insertMessage(
-        "main_channel_posts",
-        JSONObject().put("author_id", authorId).put("body", body.trim()),
-        token
-    )
+    ): RepositoryResult<Boolean> {
+        val channel = mainChannelId(token)
+        val id = channel.value ?: return RepositoryResult(error = channel.error)
+        return sendChannelPost(token, id, authorId, body)
+    }
 
     fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
         loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at&order=created_at.asc", token)
