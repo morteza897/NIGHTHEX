@@ -3,6 +3,9 @@ package com.nighthex.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -733,6 +736,31 @@ private fun SettingsScreen(
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
     var cloudFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
+    val cloudFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            cloudLoading = true
+            cloudStatus = ""
+            val uploaded = withContext(Dispatchers.IO) {
+                val fileName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: "upload_${System.currentTimeMillis()}.bin"
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes == null) CloudStorageResult<Boolean>(error = "Could not read the selected file.")
+                else CloudStorageRepository.uploadFile(accessToken, userId, fileName, mime, bytes)
+            }
+            cloudStatus = if (uploaded.isSuccess) {
+                if (fa) "فایل با موفقیت بارگذاری شد." else "File uploaded successfully."
+            } else uploaded.error.orEmpty()
+            val refreshed = withContext(Dispatchers.IO) {
+                CloudStorageRepository.listFiles(accessToken, userId)
+            }
+            cloudFiles = refreshed.value.orEmpty()
+            cloudLoading = false
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)
@@ -894,6 +922,12 @@ private fun SettingsScreen(
                         Text("${file.sizeBytes / 1024} KB", color = palette.muted, fontSize = 10.sp)
                     }
                 }
+                Button(
+                    onClick = { cloudFilePicker.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    enabled = !cloudLoading
+                ) { Text(if (fa) "بارگذاری فایل" else "Upload file") }
                 OutlinedButton(
                     onClick = { scope.launch {
                         cloudLoading = true
