@@ -310,7 +310,7 @@ private fun MessagingShell(
                         openedEntry = InboxEntry(
                             "nathex", "NATHEX",
                             if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
-                            "N", updatedAt = 2L
+                            "N", updatedAt = 2L, type = "main"
                         )
                     }
                 )
