@@ -96,4 +96,26 @@ object SupabaseAuth {
             connection?.disconnect()
         }
     }
+    fun signOut(accessToken: String) {
+        if (accessToken.isBlank()) return
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL("${SupabaseConfig.URL}/auth/v1/logout")
+            connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+            connection.responseCode
+        } catch (_: Exception) {
+            // Local credentials are still cleared by the caller.
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
 }
