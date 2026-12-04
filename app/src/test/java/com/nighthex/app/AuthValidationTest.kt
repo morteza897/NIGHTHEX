@@ -41,4 +41,23 @@ class AuthValidationTest {
     fun acceptsValidCredentials() {
         assertNull(AuthValidation.errorFor(" person@example.com ", "password123"))
     }
+
+    @Test
+    fun acceptsEmailWithPlusAliasAndUppercaseDomain() {
+        assertNull(AuthValidation.errorFor("person+nighthex@EXAMPLE.COM", "12345678"))
+    }
+
+    @Test
+    fun rejectsEmailWithoutDomainSuffix() {
+        assertEquals(
+            "validation.email_invalid",
+            AuthValidation.errorFor("person@localhost", "password123")
+        )
+    }
+
+    @Test
+    fun acceptsPasswordAtMinimumLength() {
+        assertNull(AuthValidation.errorFor("person@example.com", "12345678"))
+    }
 }
+
