@@ -198,7 +198,7 @@ private fun MessagingShell(
                 ) {
                     val items = if (fa) listOf(
                         Triple("✉", "پیام‌ها", 0),
-                        Triple("♙", "مخاطبین", 1),
+                        Triple("👤", "مخاطبین", 1),
                         Triple("▤", "کانال‌ها", 2),
                         Triple("⚙", "تنظیمات", 3)
                     ) else listOf(
@@ -390,7 +390,7 @@ private fun InboxScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
                 )
             }
-            items(remoteItems.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
+            items(remoteItems.filterNot { it.type == "channel" && it.title.equals("NATHEX", ignoreCase = true) }.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
                 InboxRow(
                     title = entry.title,
                     subtitle = entry.preview.ifBlank { if (fa) "بدون پیام" else "No messages yet" },
@@ -675,7 +675,7 @@ private fun ChannelsScreen(
     LaunchedEffect(accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
-            result.value?.filter { it.type == "channel" }?.let {
+            result.value?.filter { it.type == "channel" && !it.title.equals("NATHEX", ignoreCase = true) }?.let {
                 joinedChannels.clear()
                 joinedChannels.addAll(it)
             }
@@ -776,9 +776,9 @@ private fun SettingsScreen(
                     value = inviteAddress,
                     onValueChange = { inviteAddress = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "ایمیل یا شناسه عضو برای دعوت (اختیاری)" else "Member email or username (optional)") },
+                    label = { Text(if (fa) "شناسه کاربری عضو برای دعوت (اختیاری)" else "Member username (optional)") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -817,7 +817,7 @@ private fun SettingsScreen(
                     value = member,
                     onValueChange = { member = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "ایمیل یا شناسه فرد" else "Person's email or username") },
+                    label = { Text(if (fa) "ایمیل یا شناسه فرد" else "Person's username") },
                     singleLine = true
                 )
                 Text(
