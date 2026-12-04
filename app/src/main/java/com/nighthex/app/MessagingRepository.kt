@@ -193,7 +193,9 @@ object MessagingRepository {
         payload: JSONObject,
         token: String
     ): RepositoryResult<Boolean> {
-        if (payload.optString("body").isBlank()) return RepositoryResult(error = "Message is empty.")
+        val body = payload.optString("body")
+        if (body.isBlank()) return RepositoryResult(error = "Message is empty.")
+        if (body.length > 4000) return RepositoryResult(error = "Message is too long (4000 characters maximum).")
         val result = request(table, token, "POST", payload, "return=minimal")
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
