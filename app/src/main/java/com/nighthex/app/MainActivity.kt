@@ -729,6 +729,10 @@ private fun SettingsScreen(
     var channelName by remember { mutableStateOf("") }
     var inviteAddress by remember { mutableStateOf("") }
     var draftStatus by remember { mutableStateOf("") }
+    var cloudExpanded by remember { mutableStateOf(false) }
+    var cloudLoading by remember { mutableStateOf(false) }
+    var cloudStatus by remember { mutableStateOf("") }
+    var cloudFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)
@@ -843,6 +847,65 @@ private fun SettingsScreen(
                     Text(if (fa) "دعوت به کانال" else "Invite to channel")
                 }
                 if (draftStatus.isNotBlank()) Text(draftStatus, color = palette.muted, fontSize = 10.sp)
+            }
+        }
+
+        SettingsRow(
+            if (fa) "فضای ابری" else "Cloud storage",
+            if (fa) "فایل‌های خصوصی حساب تو" else "Your private account files",
+            "☁", palette
+        ) {
+            cloudExpanded = !cloudExpanded
+            if (cloudExpanded) scope.launch {
+                cloudLoading = true
+                val result = withContext(Dispatchers.IO) {
+                    CloudStorageRepository.listFiles(accessToken, userId)
+                }
+                cloudFiles = result.value.orEmpty()
+                cloudStatus = result.error.orEmpty()
+                cloudLoading = false
+            }
+        }
+        if (cloudExpanded) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                val usedBytes = cloudFiles.sumOf { it.sizeBytes }
+                Text(
+                    if (fa) "مصرف فعلی: ${usedBytes / 1024} کیلوبایت"
+                    else "Current usage: ${usedBytes / 1024} KB",
+                    color = palette.muted,
+                    fontSize = 11.sp
+                )
+                Text(
+                    if (fa) "سقف رایگان پس از تأیید محدودیت‌های طرح سرویس اعلام می‌شود."
+                    else "The free quota will be shown after the provider's plan limits are verified.",
+                    color = palette.muted,
+                    fontSize = 10.sp
+                )
+                if (cloudLoading) {
+                    CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
+                }
+                if (cloudStatus.isNotBlank()) Text(cloudStatus, color = palette.muted, fontSize = 10.sp)
+                if (cloudFiles.isEmpty() && !cloudLoading && cloudStatus.isBlank()) {
+                    Text(if (fa) "هنوز فایلی در فضای ابری نیست." else "No files in cloud storage yet.", color = palette.muted, fontSize = 11.sp)
+                }
+                cloudFiles.forEach { file ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("${file.sizeBytes / 1024} KB", color = palette.muted, fontSize = 10.sp)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { scope.launch {
+                        cloudLoading = true
+                        val result = withContext(Dispatchers.IO) {
+                            CloudStorageRepository.listFiles(accessToken, userId)
+                        }
+                        cloudFiles = result.value.orEmpty()
+                        cloudStatus = result.error.orEmpty()
+                        cloudLoading = false
+                    } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (fa) "به‌روزرسانی فهرست" else "Refresh file list") }
             }
         }
 
