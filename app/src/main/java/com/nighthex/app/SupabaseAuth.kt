@@ -18,6 +18,43 @@ object SupabaseAuth {
     fun signIn(email: String, password: String): AuthResult =
         request("token?grant_type=password", email, password)
 
+    fun refreshSession(refreshToken: String): AuthResult {
+        var connection: HttpURLConnection? = null
+        return try {
+            val url = URL("${SupabaseConfig.URL}/auth/v1/token?grant_type=refresh_token")
+            connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "application/json")
+            val body = JSONObject().put("refresh_token", refreshToken)
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = if (response.isNotBlank()) JSONObject(response) else JSONObject()
+            if (status in 200..299) {
+                val user = json.optJSONObject("user")
+                AuthResult(
+                    success = true,
+                    message = "Session restored.",
+                    accessToken = json.optString("access_token").ifBlank { null },
+                    refreshToken = json.optString("refresh_token").ifBlank { null },
+                    userId = user?.optString("id")?.ifBlank { null }
+                )
+            } else {
+                AuthResult(false, json.optString("message", "Session expired. Please sign in again."))
+            }
+        } catch (e: Exception) {
+            AuthResult(false, e.message ?: "Could not restore session.")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private fun request(path: String, email: String, password: String): AuthResult {
         var connection: HttpURLConnection? = null
         return try {
