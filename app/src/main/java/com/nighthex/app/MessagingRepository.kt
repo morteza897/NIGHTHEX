@@ -201,6 +201,42 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun editMessage(
+        token: String,
+        itemType: String,
+        messageId: String,
+        newBody: String
+    ): RepositoryResult<Boolean> {
+        val body = newBody.trim()
+        if (body.isBlank()) return RepositoryResult(error = "Message is empty.")
+        if (body.length > 4000) return RepositoryResult(error = "Message is too long (4000 characters maximum).")
+        val table = if (itemType == "channel" || itemType == "main") "channel_posts" else "messages"
+        val result = request(
+            "$table?id=eq.${encoded(messageId)}",
+            token,
+            "PATCH",
+            JSONObject().put("body", body).put("edited_at", java.time.Instant.now().toString()),
+            "return=minimal"
+        )
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun deleteMessage(
+        token: String,
+        itemType: String,
+        messageId: String
+    ): RepositoryResult<Boolean> {
+        val table = if (itemType == "channel" || itemType == "main") "channel_posts" else "messages"
+        val result = request(
+            "$table?id=eq.${encoded(messageId)}",
+            token,
+            "PATCH",
+            JSONObject().put("deleted_at", java.time.Instant.now().toString()),
+            "return=minimal"
+        )
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
     fun createChannel(
         token: String,
         ownerId: String,
