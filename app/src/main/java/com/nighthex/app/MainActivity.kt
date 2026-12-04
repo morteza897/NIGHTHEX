@@ -283,10 +283,25 @@ private fun MessagingShell(
                         )
                     }
                 )
-                selectedTab == 1 -> ContactsScreen(fa, palette)
+                selectedTab == 1 -> ContactsScreen(
+                    fa = fa,
+                    palette = palette,
+                    accessToken = accessToken,
+                    userId = userId,
+                    onConversationCreated = { id, username ->
+                        openedEntry = InboxEntry(id, username,
+                            if (fa) "گفت‌وگوی خصوصی" else "Private conversation",
+                            "●", updatedAt = 0L, type = "conversation")
+                    }
+                )
                 selectedTab == 2 -> ChannelsScreen(
                     fa = fa,
                     palette = palette,
+                    accessToken = accessToken,
+                    onOpenChannel = { item ->
+                        openedEntry = InboxEntry(item.id, item.title, item.preview,
+                            "▤", updatedAt = 0L, type = "channel")
+                    },
                     onOpenMain = {
                         openedEntry = InboxEntry(
                             "nathex", "NATHEX",
@@ -515,6 +530,17 @@ private fun ConversationScreen(
             }
             result.value?.let { rows.clear(); rows.addAll(it) }
             status = result.error.orEmpty()
+            while (true) {
+                delay(7000)
+                val refreshed = withContext(Dispatchers.IO) {
+                    when (entry.type) {
+                        "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                        "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                        else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                    }
+                }
+                refreshed.value?.let { rows.clear(); rows.addAll(it) }
+            }
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -565,20 +591,60 @@ private fun ConversationScreen(
 }
 
 @Composable
-private fun ContactsScreen(fa: Boolean, palette: NightTheme) {
-    Column(Modifier.fillMaxSize()) {
+private fun ContactsScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    accessToken: String,
+    userId: String,
+    onConversationCreated: (String, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var username by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "مخاطبین" else "Contacts",
-            if (fa) "اعضای ثبت‌نام‌کرده در NATHEX" else "Registered NATHEX members",
+            if (fa) "جست‌وجوی اعضای NATHEX با شناسه کاربری" else "Find NATHEX members by username",
             palette
         )
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(if (fa) "شناسه کاربری فرد" else "Member username") }
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            enabled = !loading && username.isNotBlank(),
+            onClick = {
+                loading = true
+                status = ""
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        MessagingRepository.createDirectConversation(accessToken, userId, username)
+                    }
+                    loading = false
+                    if (result.isSuccess) {
+                        onConversationCreated(result.value!!, username.trim())
+                    } else status = result.error.orEmpty()
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+        ) {
+            Text(if (loading) "…" else if (fa) "شروع گفت‌وگوی خصوصی" else "Start private chat")
+        }
+        if (status.isNotBlank()) {
+            Text(status, color = palette.muted, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 10.dp))
+        }
         Text(
-            if (fa) "فهرست مخاطبین پس از اتصال جستجوی اعضا به سرور نمایش داده می‌شود."
-            else "Your contacts will appear here when member discovery is connected.",
-            color = palette.muted,
-            fontSize = 12.sp,
-            lineHeight = 21.sp,
-            modifier = Modifier.padding(horizontal = 20.dp)
+            if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NATHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
+            else "The person must already have a NATHEX account. Use their exact username.",
+            color = palette.muted, fontSize = 10.sp, lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 15.dp)
         )
     }
 }
@@ -587,8 +653,20 @@ private fun ContactsScreen(fa: Boolean, palette: NightTheme) {
 private fun ChannelsScreen(
     fa: Boolean,
     palette: NightTheme,
+    accessToken: String,
+    onOpenChannel: (InboxItem) -> Unit,
     onOpenMain: () -> Unit
 ) {
+    val joinedChannels = remember { mutableStateListOf<InboxItem>() }
+    LaunchedEffect(accessToken) {
+        if (accessToken.isNotBlank()) {
+            val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
+            result.value?.filter { it.type == "channel" }?.let {
+                joinedChannels.clear()
+                joinedChannels.addAll(it)
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(
             if (fa) "کانال‌ها" else "Channels",
@@ -603,14 +681,18 @@ private fun ChannelsScreen(
             palette = palette,
             onClick = onOpenMain
         )
-        Text(
-            if (fa) "کانال‌های دیگری که عضو شوی، در همین بخش و فهرست پیام‌ها نمایش داده می‌شوند."
-            else "Other channels you join will appear here and in your message list.",
-            color = palette.muted,
-            fontSize = 11.sp,
-            lineHeight = 20.sp,
-            modifier = Modifier.padding(20.dp)
-        )
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(joinedChannels, key = { it.id }) { channel ->
+                InboxRow(
+                    title = channel.title,
+                    subtitle = channel.preview,
+                    symbol = "▤",
+                    pinned = false,
+                    palette = palette,
+                    onClick = { onOpenChannel(channel) }
+                )
+            }
+        }
     }
 }
 
