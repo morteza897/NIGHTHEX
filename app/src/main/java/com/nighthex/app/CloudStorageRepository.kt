@@ -2,6 +2,7 @@ package com.nighthex.app
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -27,7 +28,6 @@ data class CloudStorageResult<T>(
  */
 object CloudStorageRepository {
     private const val BUCKET = "nighthex-user-files"
-    internal const val MAX_FILE_SIZE_BYTES = 20L * 1024L * 1024L
 
     internal fun safeFileName(value: String): String? {
         val name = value.substringAfterLast('/').substringAfterLast('\\').trim()
@@ -58,32 +58,36 @@ object CloudStorageRepository {
             connection = open("object/list/$BUCKET", token, "POST")
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            val body = JSONObject()
-                .put("prefix", "$userId/")
-                .put("limit", 100)
-                .put("offset", 0)
-                .put("sortBy", JSONObject().put("column", "updated_at").put("order", "desc"))
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) return CloudStorageResult(error = "Cloud files could not be loaded ($code).")
-            val array = JSONArray(response)
             val files = buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.getJSONObject(i)
-                    val metadata = item.optJSONObject("metadata") ?: JSONObject()
-                    val name = item.optString("name")
-                    if (name.isNotBlank() && !name.contains('/')) {
-                        add(
-                            CloudFile(
-                                name = name,
-                                sizeBytes = metadata.optLong("size", 0L),
-                                contentType = metadata.optString("mimetype", "application/octet-stream"),
-                                updatedAt = item.optString("updated_at")
-                            )
-                        )
+                var offset = 0
+                while (true) {
+                    val body = JSONObject()
+                        .put("prefix", "$userId/")
+                        .put("limit", 100)
+                        .put("offset", offset)
+                        .put("sortBy", JSONObject().put("column", "updated_at").put("order", "desc"))
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (code !in 200..299) return CloudStorageResult(error = "Cloud files could not be loaded ($code).")
+                    val array = JSONArray(response)
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        val metadata = item.optJSONObject("metadata") ?: JSONObject()
+                        val name = item.optString("name")
+                        if (name.isNotBlank() && !name.contains('/')) {
+                            add(CloudFile(name, metadata.optLong("size", 0L),
+                                metadata.optString("mimetype", "application/octet-stream"),
+                                item.optString("updated_at")))
+                        }
                     }
+                    if (array.length() < 100) break
+                    offset += array.length()
+                    connection.disconnect()
+                    connection = open("object/list/$BUCKET", token, "POST")
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
                 }
             }
             CloudStorageResult(value = files)
@@ -99,14 +103,14 @@ object CloudStorageRepository {
         userId: String,
         fileName: String,
         contentType: String,
-        bytes: ByteArray
+        input: InputStream,
+        contentLength: Long? = null
     ): CloudStorageResult<Boolean> {
         val safeName = safeFileName(fileName)
             ?: return CloudStorageResult(error = "File name contains unsupported characters.")
         if (token.isBlank() || userId.isBlank()) return CloudStorageResult(error = "Sign in to upload files.")
-        if (bytes.isEmpty()) return CloudStorageResult(error = "The selected file is empty.")
-        if (bytes.size.toLong() > MAX_FILE_SIZE_BYTES) {
-            return CloudStorageResult(error = "Files must be 20 MB or smaller.")
+        if (contentLength != null && contentLength <= 0L) {
+            return CloudStorageResult(error = "The selected file is empty.")
         }
         var connection: HttpURLConnection? = null
         return try {
@@ -115,16 +119,35 @@ object CloudStorageRepository {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", contentType.ifBlank { "application/octet-stream" })
             connection.setRequestProperty("x-upsert", "false")
-            connection.outputStream.use { it.write(bytes) }
+            if (contentLength != null && contentLength >= 0L) {
+                connection.setFixedLengthStreamingMode(contentLength)
+            } else {
+                connection.setChunkedStreamingMode(64 * 1024)
+            }
+            input.use { source ->
+                connection.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
+            }
             val code = connection.responseCode
             if (code in 200..299) CloudStorageResult(value = true)
-            else CloudStorageResult(error = "File upload failed ($code).")
+            else {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                CloudStorageResult(error = "File upload failed ($code).${detail.take(240)}")
+            }
         } catch (e: Exception) {
             CloudStorageResult(error = e.message ?: "File upload failed.")
         } finally {
             connection?.disconnect()
         }
     }
+
+    fun uploadFile(
+        token: String,
+        userId: String,
+        fileName: String,
+        contentType: String,
+        bytes: ByteArray
+    ): CloudStorageResult<Boolean> =
+        uploadFile(token, userId, fileName, contentType, bytes.inputStream(), bytes.size.toLong())
 
     fun downloadFile(
         token: String,
