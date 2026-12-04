@@ -758,18 +758,13 @@ private fun SettingsScreen(
         if (uri != null && pendingDownloadName.isNotBlank()) scope.launch {
             cloudLoading = true
             val result = withContext(Dispatchers.IO) {
-                CloudStorageRepository.downloadFile(accessToken, userId, pendingDownloadName)
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: return@withContext CloudStorageResult<Boolean>(error = "Could not open destination.")
+                output.use {
+                    CloudStorageRepository.downloadFile(accessToken, userId, pendingDownloadName, it)
+                }
             }
-            val bytes = result.value
-            val saved = if (bytes != null) withContext(Dispatchers.IO) {
-                runCatching {
-                    val output = context.contentResolver.openOutputStream(uri)
-                        ?: error("Could not open destination.")
-                    output.use { it.write(bytes) }
-                    true
-                }.getOrDefault(false)
-            } else false
-            cloudStatus = if (saved) {
+            cloudStatus = if (result.isSuccess) {
                 if (fa) "فایل دریافت شد." else "File downloaded."
             } else result.error ?: if (fa) "ذخیره فایل ناموفق بود." else "Could not save file."
             cloudLoading = false
