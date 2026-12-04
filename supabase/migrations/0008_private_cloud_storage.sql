@@ -3,9 +3,11 @@
 
 insert into storage.buckets (id, name, public)
 values ('nighthex-user-files', 'nighthex-user-files', false)
-on conflict (id) do update set public = false;
+on conflict (id) do update
+set public = false, file_size_limit = null;
 
--- Do not impose an app-specific per-object ceiling. Supabase project/plan limits still apply.
+-- Remove any previously configured bucket-level ceiling. Supabase project/plan
+-- limits still apply and are controlled by the provider, not the app.
 
 drop policy if exists "Members read their own NIGHTHEX files" on storage.objects;
 create policy "Members read their own NIGHTHEX files"
