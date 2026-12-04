@@ -782,13 +782,18 @@ private fun SettingsScreen(
             cloudLoading = true
             cloudStatus = ""
             val uploaded = withContext(Dispatchers.IO) {
-                val fileName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                    ?: "upload_${System.currentTimeMillis()}.bin"
+                val metadata = context.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) to
+                        (if (cursor.isNull(1)) null else cursor.getLong(1)) else null
+                }
+                val fileName = metadata?.first ?: "upload_${System.currentTimeMillis()}.bin"
+                val fileSize = metadata?.second
                 val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes == null) CloudStorageResult<Boolean>(error = "Could not read the selected file.")
-                else CloudStorageRepository.uploadFile(accessToken, userId, fileName, mime, bytes)
+                val input = context.contentResolver.openInputStream(uri)
+                if (input == null) CloudStorageResult<Boolean>(error = "Could not read the selected file.")
+                else CloudStorageRepository.uploadFile(accessToken, userId, fileName, mime, input, fileSize)
             }
             cloudStatus = if (uploaded.isSuccess) {
                 if (fa) "فایل با موفقیت بارگذاری شد." else "File uploaded successfully."
