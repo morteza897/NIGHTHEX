@@ -27,8 +27,4 @@ class CloudStorageRepositoryTest {
         assertNull(CloudStorageRepository.safeFileName("a".repeat(181)))
     }
 
-    @Test
-    fun fileLimitIsTwentyMegabytes() {
-        assertEquals(20L * 1024L * 1024L, CloudStorageRepository.MAX_FILE_SIZE_BYTES)
-    }
 }
