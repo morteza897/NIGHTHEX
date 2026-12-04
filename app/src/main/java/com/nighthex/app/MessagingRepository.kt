@@ -201,6 +201,33 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun createGroupConversation(
+        token: String,
+        title: String,
+        usernames: List<String>
+    ): RepositoryResult<String> {
+        val members = usernames.map { it.trim().removePrefix("@").lowercase() }
+            .filter { it.isNotBlank() }.distinct()
+        if (members.isEmpty()) return RepositoryResult(error = "Add at least one other member.")
+        if (members.size > 50) return RepositoryResult(error = "A group can include up to 50 invited members.")
+        if (title.trim().length > 60) return RepositoryResult(error = "Group title is too long.")
+        val result = request(
+            "rpc/create_group_conversation",
+            token,
+            "POST",
+            JSONObject().put("group_title", title.trim())
+                .put("member_usernames", JSONArray(members))
+        )
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val id = org.json.JSONTokener(raw).nextValue()?.toString().orEmpty().trim('"')
+            if (id.isBlank() || id == "null") RepositoryResult(error = "Group could not be created.")
+            else RepositoryResult(value = id)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Group response could not be read.")
+        }
+    }
+
     fun editMessage(
         token: String,
         itemType: String,
