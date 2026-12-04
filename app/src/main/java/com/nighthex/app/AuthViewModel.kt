@@ -90,12 +90,9 @@ class AuthViewModel : ViewModel() {
     }
 
     private fun authenticate(email: String, password: String, register: Boolean) {
-        if (email.isBlank() || password.isBlank()) {
-            _state.value = AuthState(message = "Email and password are required.")
-            return
-        }
-        if (password.length < 8) {
-            _state.value = AuthState(message = "Password must have at least 8 characters.")
+        val validationError = AuthValidation.errorFor(email, password)
+        if (validationError != null) {
+            _state.value = AuthState(message = validationError)
             return
         }
         viewModelScope.launch {
