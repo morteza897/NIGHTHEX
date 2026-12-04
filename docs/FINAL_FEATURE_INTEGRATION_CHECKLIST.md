@@ -22,7 +22,8 @@ The following areas are intentionally not being activated during the foundation 
 - Direct and group messaging, delivery state, edits, deletion, and message history.
 - Member discovery, search, contact relationships, and requests.
 - Public/private channel creation, membership, publishing, and moderation.
-- Attachments, image/video/file transfer, storage quotas, and download controls.
+- Attachments, image/video/file transfer, storage quotas, and download controls (a private per-user Supabase Storage bucket and owner-only object policies are staged in migration 0008; upload/download UI and real quota enforcement remain pending).
+- Verify the Supabase Free plan's current storage and bandwidth allowances before promising any quota; do not enable paid overages or services without explicit approval.
 - Notifications, unread counts, and synchronization across devices.
 - Owner dashboard, account lookup, blocking/unblocking, and audit history.
 - Any additional retained capabilities from the original NIGHTHEX scope.
@@ -48,4 +49,4 @@ A capability is not considered complete merely because a screen, database table,
 
 ## Current foundation phase
 
-Current work is limited to authentication, session handling, profile/language foundations, database security foundations, automated checks, and documentation. No deferred capability should be advertised as operational until it passes the release gates above.
+Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations remain staged in GitHub and are not active until reviewed and applied to Supabase. No deferred capability should be advertised as operational until it passes the release gates above.
