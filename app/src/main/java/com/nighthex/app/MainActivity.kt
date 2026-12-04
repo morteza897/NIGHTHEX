@@ -1,4 +1,3 @@
-
 package com.nighthex.app
 
 import android.os.Bundle
@@ -7,7 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,22 +19,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-private val Black = Color(0xFF171A18)
-private val Green = Color(0xFF292F27)
-private val Olive = Color(0xFF414A38)
-private val LightGreen = Color(0xFFA4AE91)
+private data class NightTheme(
+    val background: Color,
+    val surface: Color,
+    val card: Color,
+    val accent: Color,
+    val muted: Color,
+    val border: Color
+)
+
+private val NightThemes = mapOf(
+    "default" to NightTheme(Color(0xFF050912), Color(0xFF0A1424), Color(0xFF0E1C31), Color(0xFF248CFF), Color(0xFF879BB7), Color(0xFF1B3150)),
+    "hacker" to NightTheme(Color(0xFF050806), Color(0xFF0B140E), Color(0xFF102219), Color(0xFF29C76F), Color(0xFF91A99A), Color(0xFF1B3A27)),
+    "tactical" to NightTheme(Color(0xFF10130F), Color(0xFF191F18), Color(0xFF242E20), Color(0xFFB2C66B), Color(0xFFA0A98F), Color(0xFF3A4930)),
+    "royal" to NightTheme(Color(0xFF100F12), Color(0xFF1A181D), Color(0xFF29252C), Color(0xFFC5A45C), Color(0xFFA99EAA), Color(0xFF403743))
+)
+
+private fun themeLabel(id: String, fa: Boolean): String = when (id) {
+    "hacker" -> if (fa) "هکری" else "Hacker"
+    "tactical" -> if (fa) "تاکتیکال" else "Tactical"
+    "royal" -> if (fa) "سلطنتی" else "Royal"
+    else -> if (fa) "پیش‌فرض" else "Default"
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
-
         setContent {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.state.collectAsState()
@@ -38,8 +60,8 @@ class MainActivity : ComponentActivity() {
                 SessionStore.read(this@MainActivity)?.let(authViewModel::restoreSession)
             }
             LaunchedEffect(authState.authenticated, authState.refreshToken) {
-                if (authState.authenticated) {
-                    authState.refreshToken?.let { SessionStore.save(this@MainActivity, it) }
+                if (authState.authenticated) authState.refreshToken?.let {
+                    SessionStore.save(this@MainActivity, it)
                 }
             }
             LaunchedEffect(authState.loading, authState.authenticated, authState.message) {
@@ -51,21 +73,23 @@ class MainActivity : ComponentActivity() {
             var preferredLanguage by remember {
                 mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
-            val language = if (authState.authenticated) {
-                authState.accountLanguage
-            } else {
-                preferredLanguage
+            var selectedTheme by remember {
+                mutableStateOf(prefs.getString("theme", "default") ?: "default")
             }
-
+            val language = if (authState.authenticated) authState.accountLanguage else preferredLanguage
             NighthexApp(
                 language = language,
                 onLanguageChange = { selected ->
-                    if (authState.authenticated) {
-                        authViewModel.changeLanguage(selected)
-                    } else {
+                    if (authState.authenticated) authViewModel.changeLanguage(selected)
+                    else {
                         preferredLanguage = selected
                         prefs.edit().putString("language", selected).apply()
                     }
+                },
+                selectedTheme = selectedTheme,
+                onThemeChange = {
+                    selectedTheme = it
+                    prefs.edit().putString("theme", it).apply()
                 },
                 isAuthenticated = authState.authenticated,
                 onAuthenticated = {},
@@ -83,24 +107,26 @@ class MainActivity : ComponentActivity() {
 fun NighthexApp(
     language: String,
     onLanguageChange: (String) -> Unit,
+    selectedTheme: String,
+    onThemeChange: (String) -> Unit,
     isAuthenticated: Boolean,
     onAuthenticated: () -> Unit,
     authViewModel: AuthViewModel,
     onSignOut: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
     val fa = language == "fa"
-
+    val palette = NightThemes[selectedTheme] ?: NightThemes.getValue("default")
     CompositionLocalProvider(
-        LocalLayoutDirection provides
-            if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         MaterialTheme(
             colorScheme = darkColorScheme(
-                background = Black,
-                surface = Green,
-                primary = LightGreen,
-                secondary = Olive
+                background = palette.background,
+                surface = palette.surface,
+                primary = palette.accent,
+                secondary = palette.card,
+                onBackground = Color.White,
+                onSurface = Color.White
             )
         ) {
             if (!isAuthenticated) {
@@ -110,441 +136,554 @@ fun NighthexApp(
                     language = language
                 )
             } else {
-                Scaffold(
-                    containerColor = Black,
-                    bottomBar = {
-                        NavigationBar(
-                            containerColor = Green,
-                            contentColor = LightGreen
-                        ) {
-                            val items = if (fa) {
-                                listOf(
-                                    Triple("⌂", "خانه", 0),
-                                    Triple("✉", "پیام‌ها", 1),
-                                    Triple("♙", "اعضا", 2),
-                                    Triple("▤", "کانال‌ها", 3),
-                                    Triple("⚙", "تنظیمات", 4)
-                                )
-                            } else {
-                                listOf(
-                                    Triple("⌂", "Home", 0),
-                                    Triple("✉", "Chats", 1),
-                                    Triple("♙", "Members", 2),
-                                    Triple("▤", "Channels", 3),
-                                    Triple("⚙", "Settings", 4)
-                                )
-                            }
+                MessagingShell(
+                    fa = fa,
+                    palette = palette,
+                    selectedTheme = selectedTheme,
+                    onThemeChange = onThemeChange,
+                    onLanguageChange = onLanguageChange,
+                    onSignOut = onSignOut
+                )
+            }
+        }
+    }
+}
 
-                            items.forEach { item ->
-                                NavigationBarItem(
-                                    selected = selectedTab == item.third,
-                                    onClick = {
-                                        selectedTab = item.third
-                                    },
-                                    icon = {
-                                        Text(
-                                            item.first,
-                                            fontSize = 23.sp
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            item.second,
-                                            fontSize = 10.sp
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = LightGreen,
-                                        selectedTextColor = LightGreen,
-                                        indicatorColor = Olive,
-                                        unselectedIconColor = Color.Gray,
-                                        unselectedTextColor = Color.Gray
-                                    )
-                                )
-                            }
-                        }
-                    }
-                ) { padding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .background(Black)
-                    ) {
-                        TopHeader(fa)
+private data class InboxEntry(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val symbol: String,
+    val isSaved: Boolean = false,
+    val updatedAt: Long
+)
 
-                        when (selectedTab) {
-                            0 -> HomeScreen(fa)
-                            1 -> MessagesScreen(fa)
-                            2 -> MembersScreen(fa)
-                            3 -> ChannelsScreen(fa)
-                            4 -> SettingsScreen(
-                                language = language,
-                                onLanguageChange = onLanguageChange,
-                                onSignOut = onSignOut
+@Composable
+private fun MessagingShell(
+    fa: Boolean,
+    palette: NightTheme,
+    selectedTheme: String,
+    onThemeChange: (String) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var openedEntry by remember { mutableStateOf<InboxEntry?>(null) }
+    var showSavedMessages by remember { mutableStateOf(false) }
+    val savedMessages = remember { mutableStateListOf<String>() }
+
+    Scaffold(
+        containerColor = palette.background,
+        bottomBar = {
+            if (openedEntry == null && !showSavedMessages) {
+                NavigationBar(
+                    containerColor = palette.surface,
+                    contentColor = palette.accent
+                ) {
+                    val items = if (fa) listOf(
+                        Triple("✉", "پیام‌ها", 0),
+                        Triple("♙", "مخاطبین", 1),
+                        Triple("▤", "کانال‌ها", 2),
+                        Triple("⚙", "تنظیمات", 3)
+                    ) else listOf(
+                        Triple("✉", "Chats", 0),
+                        Triple("♙", "Contacts", 1),
+                        Triple("▤", "Channels", 2),
+                        Triple("⚙", "Settings", 3)
+                    )
+                    items.forEach { item ->
+                        NavigationBarItem(
+                            selected = selectedTab == item.third,
+                            onClick = { selectedTab = item.third },
+                            icon = { Text(item.first, fontSize = 22.sp) },
+                            label = { Text(item.second, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = palette.accent,
+                                selectedTextColor = palette.accent,
+                                indicatorColor = palette.card,
+                                unselectedIconColor = palette.muted,
+                                unselectedTextColor = palette.muted
                             )
-                        }
+                        )
                     }
                 }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).background(palette.background)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (openedEntry != null || showSavedMessages) {
+                    Text(
+                        "‹",
+                        modifier = Modifier.clickable {
+                            openedEntry = null
+                            showSavedMessages = false
+                        }.padding(end = 14.dp),
+                        color = palette.accent,
+                        fontSize = 26.sp
+                    )
+                }
+                Text(
+                    "NATHEX",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp
+                )
+            }
+            HorizontalDivider(color = palette.border)
+            when {
+                showSavedMessages -> SavedMessagesScreen(
+                    fa = fa,
+                    palette = palette,
+                    messages = savedMessages
+                )
+                openedEntry != null -> ConversationScreen(
+                    entry = openedEntry!!,
+                    fa = fa,
+                    palette = palette,
+                    onBack = { openedEntry = null }
+                )
+                selectedTab == 0 -> InboxScreen(
+                    fa = fa,
+                    palette = palette,
+                    onOpenSaved = { showSavedMessages = true },
+                    onOpenChannel = {
+                        openedEntry = InboxEntry(
+                            "nathex", "NATHEX",
+                            if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
+                            "N", updatedAt = 2L
+                        )
+                    }
+                )
+                selectedTab == 1 -> ContactsScreen(fa, palette)
+                selectedTab == 2 -> ChannelsScreen(
+                    fa = fa,
+                    palette = palette,
+                    onOpenMain = {
+                        openedEntry = InboxEntry(
+                            "nathex", "NATHEX",
+                            if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
+                            "N", updatedAt = 2L
+                        )
+                    }
+                )
+                else -> SettingsScreen(
+                    fa = fa,
+                    palette = palette,
+                    selectedTheme = selectedTheme,
+                    onThemeChange = onThemeChange,
+                    onLanguageChange = onLanguageChange,
+                    onSignOut = onSignOut
+                )
             }
         }
     }
 }
 
 @Composable
-fun TopHeader(fa: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column {
-            Text(
-                "NIGHTHEX",
-                color = LightGreen,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp
-            )
-            Text(
-                "PRIVATE NETWORK",
-                color = LightGreen.copy(alpha = 0.65f),
-                fontSize = 9.sp,
-                letterSpacing = 3.sp
-            )
-        }
-
-        Text(
-            "N",
-            color = LightGreen,
-            fontSize = 28.sp
-        )
-    }
-
-    HorizontalDivider(
-        color = Olive.copy(alpha = 0.6f)
-    )
-}
-
-@Composable
-fun PageTitle(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier.padding(
-            horizontal = 20.dp,
-            vertical = 22.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            title,
-            color = Color.White,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            subtitle,
-            color = LightGreen,
-            fontSize = 12.sp
-        )
+private fun ScreenTitle(title: String, subtitle: String, palette: NightTheme) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 17.dp)) {
+        Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+        Text(subtitle, color = palette.muted, fontSize = 11.sp)
     }
 }
 
 @Composable
-fun NightCard(
-    title: String,
-    description: String,
-    symbol: String
+private fun InboxScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    onOpenSaved: () -> Unit,
+    onOpenChannel: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 6.dp)
-            .background(Green, RoundedCornerShape(15.dp))
-            .padding(17.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            symbol,
-            color = LightGreen,
-            fontSize = 25.sp
-        )
-
-        Spacer(Modifier.width(15.dp))
-
-        Column {
-            Text(
-                title,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                description,
-                color = LightGreen,
-                fontSize = 12.sp
-            )
-        }
-    }
-}
-
-@Composable
-fun HomeScreen(fa: Boolean) {
-    Column {
-        PageTitle(
-            if (fa) "خوش آمدی" else "WELCOME BACK",
-            if (fa) "به شبکه خصوصی NIGHTHEX خوش آمدی"
-            else "Welcome to your private network"
-        )
-
-        NightCard(
-            if (fa) "شبکه خصوصی تو" else "Your private network",
-            if (fa) "محیط اختصاصی ارتباطات تو"
-            else "Your personal communication space",
-            "N"
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        NightCard(
-            if (fa) "پیام‌های تو" else "Your messages",
-            if (fa) "گفتگوهای خصوصی در یک مکان"
-            else "Your private conversations in one place",
-            "✉"
-        )
-
-        NightCard(
-            if (fa) "اعضای شبکه" else "Network members",
-            if (fa) "اعضای NIGHTHEX را پیدا کن"
-            else "Discover NIGHTHEX members",
-            "♙"
-        )
-
-        NightCard(
-            if (fa) "کانال‌ها" else "Channels",
-            if (fa) "دنبال کردن کانال‌های مورد علاقه"
-            else "Follow your favorite channels",
-            "▤"
-        )
-
-        Spacer(Modifier.weight(1f))
-
-        Text(
-            "NIGHTHEX • PRIVATE NETWORK",
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(18.dp),
-            color = LightGreen.copy(alpha = 0.6f),
-            fontSize = 10.sp
+    val entries = remember {
+        listOf(
+            InboxEntry("saved", if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
+                if (fa) "فضای خصوصی و شخصی تو" else "Your private personal space",
+                "☆", isSaved = true, updatedAt = 1L)
         )
     }
-}
-
-@Composable
-fun MessagesScreen(fa: Boolean) {
-    Column {
-        PageTitle(
-            if (fa) "پیام‌ها" else "MESSAGES",
-            if (fa) "گفتگوهای خصوصی و گروهی"
-            else "Private and group conversations"
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle(
+            if (fa) "پیام‌ها" else "Messages",
+            if (fa) "گفت‌وگوها و کانال‌های تو در یک فهرست" else "Your chats and channels in one list",
+            palette
         )
-
-        NightCard(
-            if (fa) "پیام خصوصی جدید" else "New private chat",
-            if (fa) "شروع گفتگو با یک عضو"
-            else "Start a conversation with a member",
-            "✉"
+        InboxRow(
+            title = "NATHEX",
+            subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main channel for members",
+            symbol = "N",
+            pinned = true,
+            palette = palette,
+            onClick = onOpenChannel
         )
-
-        NightCard(
-            if (fa) "گروه‌های من" else "My groups",
-            if (fa) "گفتگوهای گروهی NIGHTHEX"
-            else "Your NIGHTHEX group conversations",
-            "♧"
-        )
-
-        NightCard(
-            if (fa) "پیام‌های ذخیره‌شده" else "Saved messages",
-            if (fa) "پیام‌های مهم خودت را نگه دار"
-            else "Keep your important messages",
-            "☆"
-        )
-    }
-}
-
-@Composable
-fun MembersScreen(fa: Boolean) {
-    Column {
-        PageTitle(
-            if (fa) "اعضای NIGHTHEX" else "NETWORK MEMBERS",
-            if (fa) "اعضای شبکه را کشف کن"
-            else "Discover people in your network"
-        )
-
-        NightCard(
-            if (fa) "جستجوی اعضا" else "Find members",
-            if (fa) "پیدا کردن کاربران NIGHTHEX"
-            else "Search NIGHTHEX users",
-            "⌕"
-        )
-
-        NightCard(
-            if (fa) "دوستان من" else "My friends",
-            if (fa) "فهرست دوستان و ارتباطات"
-            else "Your friends and connections",
-            "♙"
-        )
-
-        NightCard(
-            if (fa) "درخواست‌های عضویت" else "Requests",
-            if (fa) "درخواست‌های ارتباطی"
-            else "Connection requests",
-            "＋"
-        )
-    }
-}
-
-@Composable
-fun ChannelsScreen(fa: Boolean) {
-    Column {
-        PageTitle(
-            if (fa) "کانال‌ها" else "CHANNELS",
-            if (fa) "دنیای کانال‌های NIGHTHEX"
-            else "Explore NIGHTHEX channels"
-        )
-
-        NightCard(
-            if (fa) "کانال‌های دنبال‌شده" else "Following",
-            if (fa) "کانال‌هایی که دنبال می‌کنی"
-            else "Channels you follow",
-            "▤"
-        )
-
-        NightCard(
-            if (fa) "کشف کانال‌ها" else "Discover channels",
-            if (fa) "کانال‌های جدید را پیدا کن"
-            else "Find new channels",
-            "⌕"
-        )
-
-        NightCard(
-            if (fa) "ساخت کانال" else "Create channel",
-            if (fa) "کانال اختصاصی خودت را بساز"
-            else "Create your own channel",
-            "＋"
-        )
-    }
-}
-
-@Composable
-fun SettingsScreen(
-    language: String,
-    onLanguageChange: (String) -> Unit,
-    onSignOut: () -> Unit
-) {
-    val fa = language == "fa"
-
-    Column {
-        PageTitle(
-            if (fa) "تنظیمات" else "SETTINGS",
-            if (fa) "شخصی‌سازی NIGHTHEX"
-            else "Customize your NIGHTHEX"
-        )
-
-        Text(
-            if (fa) "زبان برنامه" else "APP LANGUAGE",
-            modifier = Modifier.padding(
-                horizontal = 22.dp,
-                vertical = 12.dp
-            ),
-            color = LightGreen,
-            fontSize = 13.sp
-        )
-
-        LanguageOption(
-            "🇮🇷  فارسی",
-            language == "fa"
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
         ) {
-            onLanguageChange("fa")
+            item {
+                Text(
+                    if (fa) "همه پیام‌ها" else "All messages",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
+                )
+            }
+            items(entries.sortedByDescending { it.updatedAt }, key = { it.id }) { entry ->
+                InboxRow(
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    symbol = entry.symbol,
+                    pinned = false,
+                    palette = palette,
+                    onClick = onOpenSaved
+                )
+            }
+            item {
+                Text(
+                    if (fa) "پیام‌های خصوصی و کانال‌هایی که به آن‌ها می‌پیوندی، با جدیدترین پیام در بالای فهرست نمایش داده می‌شوند."
+                    else "Private chats and joined channels will appear here, ordered by the newest activity.",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 19.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                )
+            }
         }
-
-        LanguageOption(
-            "🇬🇧  English",
-            language == "en"
-        ) {
-            onLanguageChange("en")
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        NightCard(
-            if (fa) "حریم خصوصی" else "Privacy",
-            if (fa) "تنظیمات امنیت و حریم خصوصی"
-            else "Security and privacy settings",
-            "♧"
-        )
-
-        NightCard(
-            if (fa) "حساب کاربری" else "Account",
-            if (fa) "مدیریت حساب NIGHTHEX"
-            else "Manage your NIGHTHEX account",
-            "♙"
-        )
-
-        NightCard(
-            if (fa) "درباره NIGHTHEX" else "About NIGHTHEX",
-            "VERSION 1.0",
-            "N"
-        )
-        Button(
-            onClick = onSignOut,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Olive,
-                contentColor = Color.White
-            )
-        ) {
-            Text(if (fa) "خروج از حساب" else "Sign out")
-        }
-
     }
 }
 
 @Composable
-fun LanguageOption(
+private fun InboxRow(
     title: String,
-    selected: Boolean,
+    subtitle: String,
+    symbol: String,
+    pinned: Boolean,
+    palette: NightTheme,
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 5.dp)
-            .background(
-                if (selected) Olive else Green,
-                RoundedCornerShape(13.dp)
-            )
-            .clickable { onClick() }
-            .padding(17.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
+            .background(palette.surface, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            color = Color.White,
-            fontSize = 16.sp
-        )
+        Box(
+            modifier = Modifier.size(44.dp).background(palette.card, RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(symbol, color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(subtitle, color = palette.muted, fontSize = 10.sp)
+        }
+        if (pinned) Text("⌖", color = palette.accent, fontSize = 18.sp)
+    }
+}
 
-        if (selected) {
+@Composable
+private fun SavedMessagesScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    messages: MutableList<String>
+) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        ScreenTitle(
+            if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
+            if (fa) "فقط برای خودت؛ فضای خصوصی شخصی" else "Private space for your own messages",
+            palette
+        )
+        if (messages.isEmpty()) {
             Text(
-                "✓",
-                color = LightGreen,
-                fontSize = 20.sp
+                if (fa) "هنوز پیامی ذخیره نکرده‌ای. می‌توانی یادداشت‌ها و پیام‌های مهمت را اینجا نگه داری."
+                else "Nothing saved yet. Keep your notes and important messages here.",
+                color = palette.muted,
+                fontSize = 12.sp,
+                lineHeight = 21.sp,
+                modifier = Modifier.padding(8.dp)
             )
         }
+        LazyColumn(Modifier.weight(1f), reverseLayout = false) {
+            items(messages.toList()) { message ->
+                Text(
+                    message,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .background(palette.surface, RoundedCornerShape(12.dp)).padding(14.dp)
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") },
+                singleLine = true
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    if (draft.isNotBlank()) {
+                        messages.add(draft.trim())
+                        draft = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            ) { Text(if (fa) "ذخیره" else "Save") }
+        }
+    }
+}
+
+@Composable
+private fun ConversationScreen(
+    entry: InboxEntry,
+    fa: Boolean,
+    palette: NightTheme,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        ScreenTitle(
+            entry.title,
+            if (fa) "صفحه مستقل گفتگو" else "Separate conversation page",
+            palette
+        )
+        Text(
+            if (fa) "نمایش پیام‌های این کانال پس از اتصال سرویس پیام‌رسانی فعال می‌شود."
+            else "Messages will appear here after the messaging service is connected.",
+            color = palette.muted,
+            fontSize = 12.sp,
+            lineHeight = 21.sp,
+            modifier = Modifier.padding(10.dp)
+        )
+    }
+}
+
+@Composable
+private fun ContactsScreen(fa: Boolean, palette: NightTheme) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle(
+            if (fa) "مخاطبین" else "Contacts",
+            if (fa) "اعضای ثبت‌نام‌کرده در NATHEX" else "Registered NATHEX members",
+            palette
+        )
+        Text(
+            if (fa) "فهرست مخاطبین پس از اتصال جستجوی اعضا به سرور نمایش داده می‌شود."
+            else "Your contacts will appear here when member discovery is connected.",
+            color = palette.muted,
+            fontSize = 12.sp,
+            lineHeight = 21.sp,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+    }
+}
+
+@Composable
+private fun ChannelsScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    onOpenMain: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle(
+            if (fa) "کانال‌ها" else "Channels",
+            if (fa) "کانال اصلی و کانال‌های عضوشده" else "Main and joined channels",
+            palette
+        )
+        InboxRow(
+            title = "NATHEX",
+            subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
+            symbol = "N",
+            pinned = true,
+            palette = palette,
+            onClick = onOpenMain
+        )
+        Text(
+            if (fa) "کانال‌های دیگری که عضو شوی، در همین بخش و فهرست پیام‌ها نمایش داده می‌شوند."
+            else "Other channels you join will appear here and in your message list.",
+            color = palette.muted,
+            fontSize = 11.sp,
+            lineHeight = 20.sp,
+            modifier = Modifier.padding(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    selectedTheme: String,
+    onThemeChange: (String) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    var themeExpanded by remember { mutableStateOf(false) }
+    var channelExpanded by remember { mutableStateOf(false) }
+    var inviteExpanded by remember { mutableStateOf(false) }
+    var channelName by remember { mutableStateOf("") }
+    var inviteAddress by remember { mutableStateOf("") }
+    var draftStatus by remember { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)
+    ) {
+        ScreenTitle(
+            if (fa) "تنظیمات" else "Settings",
+            if (fa) "شخصی‌سازی و مدیریت حساب" else "Personalization and account",
+            palette
+        )
+        SettingsRow(
+            if (fa) "تم‌ها" else "Themes",
+            themeLabel(selectedTheme, fa),
+            "◐", palette
+        ) { themeExpanded = !themeExpanded }
+        if (themeExpanded) {
+            listOf("default", "hacker", "tactical", "royal").forEach { id ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+                        .background(if (selectedTheme == id) palette.card else palette.surface, RoundedCornerShape(10.dp))
+                        .clickable { onThemeChange(id) }.padding(13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(themeLabel(id, fa), color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    if (selectedTheme == id) Text("✓", color = palette.accent)
+                }
+            }
+        }
+
+        SettingsRow(
+            if (fa) "کانال جدید" else "New channel",
+            if (fa) "ساخت کانال و دعوت اعضا" else "Create a channel and invite members",
+            "＋", palette
+        ) { channelExpanded = !channelExpanded }
+        if (channelExpanded) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 5.dp)) {
+                OutlinedTextField(
+                    value = channelName,
+                    onValueChange = { channelName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "نام کانال" else "Channel name") },
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = inviteAddress,
+                    onValueChange = { inviteAddress = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "ایمیل یا شناسه عضو برای دعوت (اختیاری)" else "Member email or username (optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (fa) "فعلاً فرم آماده است؛ ساخت کانال و ارسال دعوت پس از اتصال امن به سرور فعال می‌شود."
+                    else "The form is ready; channel creation and invitations will activate after secure server integration.",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 18.sp
+                )
+                Button(
+                    onClick = { draftStatus = if (channelName.isBlank()) {
+                        if (fa) "نام کانال را وارد کن." else "Enter a channel name."
+                    } else {
+                        if (fa) "پیش‌نویس کانال آماده شد؛ هنوز به سرور ارسال نشده." else "Channel draft prepared; not sent to the server."
+                    } },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) { Text(if (fa) "آماده‌سازی پیش‌نویس" else "Prepare draft") }
+                if (draftStatus.isNotBlank()) Text(draftStatus, color = palette.muted, fontSize = 10.sp)
+            }
+        }
+
+        SettingsRow(
+            if (fa) "دعوت عضو" else "Invite a member",
+            if (fa) "دعوت افراد به NATHEX" else "Invite people to NATHEX",
+            "♙", palette
+        ) { inviteExpanded = !inviteExpanded }
+        if (inviteExpanded) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 5.dp)) {
+                var member by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = member,
+                    onValueChange = { member = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "ایمیل یا شناسه فرد" else "Person's email or username") },
+                    singleLine = true
+                )
+                Text(
+                    if (fa) "دعوت واقعی بعد از تکمیل سرویس عضویت و کنترل دسترسی فعال می‌شود."
+                    else "Real invitations will activate after membership and access-control services are completed.",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+                OutlinedButton(onClick = { draftStatus = if (member.isBlank()) {
+                    if (fa) "شناسه فرد را وارد کن." else "Enter the person's identifier."
+                } else {
+                    if (fa) "پیش‌نویس دعوت آماده شد؛ هنوز ارسال نشده." else "Invitation draft prepared; not sent."
+                } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (fa) "آماده‌سازی دعوت" else "Prepare invitation")
+                }
+                if (draftStatus.isNotBlank()) Text(draftStatus, color = palette.muted, fontSize = 10.sp)
+            }
+        }
+
+        SettingsRow(
+            if (fa) "زبان برنامه" else "App language",
+            if (fa) "فارسی" else "English",
+            "文", palette
+        ) { onLanguageChange(if (fa) "en" else "fa") }
+        SettingsRow(
+            if (fa) "حریم خصوصی" else "Privacy",
+            if (fa) "تنظیمات امنیت و حریم خصوصی" else "Security and privacy",
+            "◇", palette
+        ) { }
+        Button(
+            onClick = onSignOut,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.card)
+        ) { Text(if (fa) "خروج از حساب" else "Sign out", color = Color.White) }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    subtitle: String,
+    symbol: String,
+    palette: NightTheme,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .background(palette.surface, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).background(palette.card, RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) { Text(symbol, color = palette.accent, fontSize = 19.sp) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = palette.muted, fontSize = 10.sp)
+        }
+        Text("‹", color = palette.muted, fontSize = 20.sp)
     }
 }
