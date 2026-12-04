@@ -737,6 +737,20 @@ private fun SettingsScreen(
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
     var cloudFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
+    var profileLoading by remember { mutableStateOf(true) }
+    var profileSaving by remember { mutableStateOf(false) }
+    var profileStatus by remember { mutableStateOf("") }
+    var profileUsername by remember { mutableStateOf("") }
+    var profileDisplayName by remember { mutableStateOf("") }
+    LaunchedEffect(accessToken, userId) {
+        profileLoading = true
+        val profile = withContext(Dispatchers.IO) {
+            UserProfileRepository.getProfile(userId, accessToken)
+        }
+        profileUsername = profile?.username.orEmpty()
+        profileDisplayName = profile?.displayName.orEmpty()
+        profileLoading = false
+    }
     var pendingDownloadName by remember { mutableStateOf("") }
     val cloudSavePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -795,6 +809,56 @@ private fun SettingsScreen(
             if (fa) "شخصی‌سازی و مدیریت حساب" else "Personalization and account",
             palette
         )
+        SettingsRow(
+            if (fa) "حساب کاربری" else "Account profile",
+            if (fa) "نام نمایشی و شناسه کاربری" else "Display name and username",
+            "👤", palette
+        ) { profileStatus = "" }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+            OutlinedTextField(
+                value = profileDisplayName,
+                onValueChange = { profileDisplayName = it.take(48) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (fa) "نام نمایشی" else "Display name") },
+                singleLine = true,
+                enabled = !profileLoading && !profileSaving
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = profileUsername,
+                onValueChange = { profileUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24).lowercase() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (fa) "شناسه کاربری (۳ تا ۲۴ حرف)" else "Username (3–24 characters)") },
+                singleLine = true,
+                enabled = !profileLoading && !profileSaving
+            )
+            Text(
+                if (fa) "شناسه فقط شامل حروف انگلیسی، عدد و زیرخط باشد."
+                else "Use only English letters, numbers, and underscores.",
+                color = palette.muted,
+                fontSize = 10.sp
+            )
+            Button(
+                onClick = { scope.launch {
+                    profileSaving = true
+                    val saved = withContext(Dispatchers.IO) {
+                        UserProfileRepository.updateProfile(userId, accessToken, profileUsername, profileDisplayName)
+                    }
+                    profileStatus = if (saved) {
+                        if (fa) "اطلاعات حساب ذخیره شد." else "Profile saved."
+                    } else {
+                        if (fa) "ذخیره ناموفق بود؛ شناسه را بررسی کن یا تکراری نبودنش را مطمئن شو."
+                        else "Could not save. Check the username and make sure it is available."
+                    }
+                    profileSaving = false
+                } },
+                enabled = !profileLoading && !profileSaving,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            ) { Text(if (profileSaving) "…" else if (fa) "ذخیره حساب" else "Save profile") }
+            if (profileStatus.isNotBlank()) Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+        }
+
         SettingsRow(
             if (fa) "تم‌ها" else "Themes",
             themeLabel(selectedTheme, fa),
