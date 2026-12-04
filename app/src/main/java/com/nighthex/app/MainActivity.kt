@@ -564,7 +564,7 @@ private fun ConversationScreen(
             color = palette.muted, fontSize = 10.sp
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(value = draft, onValueChange = { draft = it },
+            OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
                 modifier = Modifier.weight(1f), singleLine = true,
                 placeholder = { Text(if (fa) "پیام بنویس..." else "Write a message...") })
             Spacer(Modifier.width(7.dp))
@@ -627,7 +627,7 @@ private fun ContactsScreen(
         )
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it },
+            onValueChange = { username = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(24).lowercase() },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(if (fa) "شناسه کاربری فرد" else "Member username") }
@@ -916,7 +916,19 @@ private fun SettingsScreen(
                         }
                         createdChannelId = result.value.orEmpty()
                         draftStatus = if (result.isSuccess) {
-                            if (fa) "کانال ساخته شد. برای دعوت، شناسه کاربری عضو را وارد کن." else "Channel created. Enter a member username to invite."
+                            if (inviteAddress.isNotBlank()) {
+                                val invited = withContext(Dispatchers.IO) {
+                                    MessagingRepository.inviteToChannel(accessToken, createdChannelId, inviteAddress)
+                                }
+                                if (invited.isSuccess) {
+                                    if (fa) "کانال ساخته شد و عضو دعوت شد." else "Channel created and member invited."
+                                } else {
+                                    if (fa) "کانال ساخته شد؛ دعوت ناموفق بود: ${invited.error.orEmpty()}"
+                                    else "Channel created; invitation failed: ${invited.error.orEmpty()}"
+                                }
+                            } else {
+                                if (fa) "کانال ساخته شد. برای دعوت، شناسه کاربری عضو را وارد کن." else "Channel created. Enter a member username to invite."
+                            }
                         } else result.error.orEmpty()
                     } },
                     modifier = Modifier.fillMaxWidth(),
