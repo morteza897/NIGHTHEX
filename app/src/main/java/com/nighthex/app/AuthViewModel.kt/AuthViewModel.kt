@@ -17,7 +17,8 @@ data class AuthState(
     val userId: String? = null,
     val accessToken: String? = null,
     val refreshToken: String? = null,
-    val profile: UserProfile? = null
+    val profile: UserProfile? = null,
+    val accountLanguage: String = "fa"
 )
 
 class AuthViewModel : ViewModel() {
@@ -31,6 +32,60 @@ class AuthViewModel : ViewModel() {
 
     fun login(email: String, password: String) {
         authenticate(email, password, false)
+    }
+
+    fun changeLanguage(language: String) {
+        if (language != "fa" && language != "en") return
+
+        val current = _state.value
+        val userId = current.userId
+        val token = current.accessToken
+
+        if (!current.authenticated ||
+            userId.isNullOrBlank() ||
+            token.isNullOrBlank()
+        ) {
+            _state.value = current.copy(
+                message = "Please sign in first.",
+                success = false
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _state.value = current.copy(
+                loading = true,
+                message = ""
+            )
+
+            val updated = withContext(Dispatchers.IO) {
+                UserProfileRepository.updateLanguage(
+                    userId,
+                    token,
+                    language
+                )
+            }
+
+            val latest = _state.value
+
+            _state.value = if (updated) {
+                latest.copy(
+                    loading = false,
+                    success = true,
+                    message = "Language saved successfully.",
+                    accountLanguage = language,
+                    profile = latest.profile?.copy(
+                        language = language
+                    )
+                )
+            } else {
+                latest.copy(
+                    loading = false,
+                    success = false,
+                    message = "Could not save language. Please try again."
+                )
+            }
+        }
     }
 
     private fun authenticate(
@@ -108,7 +163,8 @@ class AuthViewModel : ViewModel() {
                     userId = userId,
                     accessToken = token,
                     refreshToken = result.refreshToken,
-                    profile = profile
+                    profile = profile,
+                    accountLanguage = profile?.language ?: "fa"
                 )
 
             } catch (e: Exception) {
