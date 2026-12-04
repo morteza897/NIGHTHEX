@@ -5,10 +5,7 @@ insert into storage.buckets (id, name, public)
 values ('nighthex-user-files', 'nighthex-user-files', false)
 on conflict (id) do update set public = false;
 
--- Conservative per-object ceiling to prevent unexpectedly large uploads.
-update storage.buckets
-set file_size_limit = 20971520
-where id = 'nighthex-user-files';
+-- Do not impose an app-specific per-object ceiling. Supabase project/plan limits still apply.
 
 drop policy if exists "Members read their own NIGHTHEX files" on storage.objects;
 create policy "Members read their own NIGHTHEX files"
