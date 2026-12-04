@@ -606,11 +606,21 @@ private fun ContactsScreen(
     var username by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var ownUsername by remember { mutableStateOf("") }
+    LaunchedEffect(userId, accessToken) {
+        val profile = withContext(Dispatchers.IO) { UserProfileRepository.getProfile(userId, accessToken) }
+        ownUsername = profile?.username ?: "member_" + userId.replace("-", "").take(10)
+    }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "مخاطبین" else "Contacts",
             if (fa) "جست‌وجوی اعضای NATHEX با شناسه کاربری" else "Find NATHEX members by username",
             palette
+        )
+        Text(
+            if (fa) "شناسه کاربری تو: $ownUsername" else "Your username: $ownUsername",
+            color = palette.accent, fontSize = 12.sp,
+            modifier = Modifier.padding(vertical = 10.dp)
         )
         OutlinedTextField(
             value = username,
