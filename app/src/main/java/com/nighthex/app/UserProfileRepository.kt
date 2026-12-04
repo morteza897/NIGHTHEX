@@ -1,0 +1,122 @@
+
+package com.nighthex.app
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+object UserProfileRepository {
+
+    fun getProfile(userId: String, accessToken: String): UserProfile? {
+        var connection: HttpURLConnection? = null
+
+        return try {
+            val url = URL(
+                "${SupabaseConfig.URL}/rest/v1/user_profiles?id=eq.$userId&select=*"
+            )
+
+            connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey",
+                SupabaseConfig.PUBLISHABLE_KEY
+            )
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $accessToken"
+            )
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            if (connection.responseCode !in 200..299) {
+                return null
+            }
+
+            val response = connection.inputStream.bufferedReader().use {
+                it.readText()
+            }
+
+            val profiles = org.json.JSONArray(response)
+
+            if (profiles.length() == 0) {
+                return null
+            }
+
+            val json = profiles.getJSONObject(0)
+
+            UserProfile(
+                id = json.getString("id"),
+                username = json.optString("username").ifBlank { null },
+                displayName = json.optString("display_name"),
+                avatarUrl = json.optString("avatar_url").ifBlank { null },
+                bio = json.optString("bio"),
+                language = json.optString("language", "fa")
+            )
+
+        } catch (e: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun updateLanguage(
+        userId: String,
+        accessToken: String,
+        language: String
+    ): Boolean {
+        if (language != "fa" && language != "en") return false
+
+        var connection: HttpURLConnection? = null
+
+        return try {
+            val url = URL(
+                "${SupabaseConfig.URL}/rest/v1/user_profiles?id=eq.$userId"
+            )
+
+            connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "PATCH"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "apikey",
+                SupabaseConfig.PUBLISHABLE_KEY
+            )
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $accessToken"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+            connection.setRequestProperty(
+                "Prefer",
+                "return=minimal"
+            )
+
+            val body = JSONObject().apply {
+                put("language", language)
+                put("updated_at", java.time.Instant.now().toString())
+            }
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            connection.responseCode in 200..299
+
+        } catch (e: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
