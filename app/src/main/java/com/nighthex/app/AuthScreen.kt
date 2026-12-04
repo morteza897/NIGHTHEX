@@ -1,4 +1,3 @@
-
 package com.nighthex.app
 
 import androidx.compose.foundation.layout.*
@@ -13,24 +12,21 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AuthScreen(
     onAuthenticated: () -> Unit,
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    language: String
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isRegister by remember { mutableStateOf(false) }
-
     val state by authViewModel.state.collectAsState()
+    val fa = language == "fa"
 
     LaunchedEffect(state.authenticated) {
-        if (state.authenticated) {
-            onAuthenticated()
-        }
+        if (state.authenticated) onAuthenticated()
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(
@@ -38,83 +34,74 @@ fun AuthScreen(
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.primary
         )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
+        Spacer(Modifier.height(12.dp))
         Text(
-            text = if (isRegister) "Create account" else "Sign in",
-            style = MaterialTheme.typography.titleLarge
+            text = if (isRegister) {
+                if (fa) "ساخت حساب کاربری" else "Create account"
+            } else {
+                if (fa) "ورود به حساب" else "Sign in"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
         )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
+        Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email") },
+            label = { Text(if (fa) "ایمیل" else "Email") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email
-            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.loading
         )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text(if (fa) "رمز عبور" else "Password") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.loading
         )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
+        Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
-                if (isRegister) {
-                    authViewModel.register(email, password)
+                if (isRegister) authViewModel.register(email, password)
+                else authViewModel.login(email, password)
+            },
+            enabled = !state.loading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (state.loading) {
+                    if (fa) "لطفاً صبر کن..." else "Please wait..."
+                } else if (isRegister) {
+                    if (fa) "ساخت حساب" else "Create account"
                 } else {
-                    authViewModel.login(email, password)
+                    if (fa) "ورود" else "Sign in"
                 }
-            },
-            enabled = !state.loading,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                if (state.loading) "Please wait..."
-                else if (isRegister) "Create account"
-                else "Sign in"
             )
         }
-
         TextButton(
-            onClick = {
-                isRegister = !isRegister
-            },
+            onClick = { isRegister = !isRegister },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                if (isRegister)
-                    "Already have an account? Sign in"
-                else
-                    "Create a new account"
+                if (isRegister) {
+                    if (fa) "حساب داری؟ وارد شو" else "Already have an account? Sign in"
+                } else {
+                    if (fa) "ساخت حساب جدید" else "Create a new account"
+                }
             )
         }
-
         if (state.message.isNotBlank()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = state.message,
-                color = if (state.success)
-                    MaterialTheme.colorScheme.primary
-                else
-                    MaterialTheme.colorScheme.error
+                color = if (state.success) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error
             )
         }
     }
