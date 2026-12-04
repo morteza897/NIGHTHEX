@@ -20,6 +20,13 @@ fun AuthScreen(
     var isRegister by remember { mutableStateOf(false) }
     val state by authViewModel.state.collectAsState()
     val fa = language == "fa"
+    val displayMessage = when (state.message) {
+        "validation.email_required" -> if (fa) "ایمیل را وارد کن." else "Enter your email."
+        "validation.email_invalid" -> if (fa) "فرمت ایمیل معتبر نیست." else "Enter a valid email address."
+        "validation.password_required" -> if (fa) "رمز عبور را وارد کن." else "Enter your password."
+        "validation.password_too_short" -> if (fa) "رمز عبور باید حداقل ۸ نویسه باشد." else "Password must have at least 8 characters."
+        else -> state.message
+    }
 
     LaunchedEffect(state.authenticated) {
         if (state.authenticated) onAuthenticated()
@@ -99,7 +106,7 @@ fun AuthScreen(
         if (state.message.isNotBlank()) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = state.message,
+                text = displayMessage,
                 color = if (state.success) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error
             )
