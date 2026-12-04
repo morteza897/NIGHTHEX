@@ -206,7 +206,7 @@ private fun MessagingShell(
                         Triple("⚙", "تنظیمات", 3)
                     ) else listOf(
                         Triple("✉", "Chats", 0),
-                        Triple("♙", "Contacts", 1),
+                        Triple("👤", "Contacts", 1),
                         Triple("▤", "Channels", 2),
                         Triple("⚙", "Settings", 3)
                     )
@@ -931,6 +931,12 @@ private fun SettingsScreen(
                 Text(
                     if (fa) "سقف رایگان پس از تأیید محدودیت‌های طرح سرویس اعلام می‌شود."
                     else "The free quota will be shown after the provider's plan limits are verified.",
+                    color = palette.muted,
+                    fontSize = 10.sp
+                )
+                Text(
+                    if (fa) "حداکثر حجم هر فایل: ۲۰ مگابایت"
+                    else "Maximum file size: 20 MB",
                     color = palette.muted,
                     fontSize = 10.sp
                 )
