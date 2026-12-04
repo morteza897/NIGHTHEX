@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 private val Black = Color(0xFF171A18)
 private val Green = Color(0xFF292F27)
@@ -31,26 +32,30 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
 
         setContent {
-            var language by remember {
-                mutableStateOf(
-                    prefs.getString("language", "fa") ?: "fa"
-                )
+            val authViewModel: AuthViewModel = viewModel()
+            val authState by authViewModel.state.collectAsState()
+            var preferredLanguage by remember {
+                mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
-
-            var isAuthenticated by remember {
-                mutableStateOf(false)
+            val language = if (authState.authenticated) {
+                authState.accountLanguage
+            } else {
+                preferredLanguage
             }
 
             NighthexApp(
                 language = language,
-                onLanguageChange = {
-                    language = it
-                    prefs.edit().putString("language", it).apply()
+                onLanguageChange = { selected ->
+                    if (authState.authenticated) {
+                        authViewModel.changeLanguage(selected)
+                    } else {
+                        preferredLanguage = selected
+                        prefs.edit().putString("language", selected).apply()
+                    }
                 },
-                isAuthenticated = isAuthenticated,
-                onAuthenticated = {
-                    isAuthenticated = true
-                }
+                isAuthenticated = authState.authenticated,
+                onAuthenticated = {},
+                authViewModel = authViewModel
             )
         }
     }
@@ -61,7 +66,8 @@ fun NighthexApp(
     language: String,
     onLanguageChange: (String) -> Unit,
     isAuthenticated: Boolean,
-    onAuthenticated: () -> Unit
+    onAuthenticated: () -> Unit,
+    authViewModel: AuthViewModel
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val fa = language == "fa"
@@ -80,7 +86,8 @@ fun NighthexApp(
         ) {
             if (!isAuthenticated) {
                 AuthScreen(
-                    onAuthenticated = onAuthenticated
+                    onAuthenticated = onAuthenticated,
+                    authViewModel = authViewModel
                 )
             } else {
                 Scaffold(
@@ -189,7 +196,7 @@ fun TopHeader(fa: Boolean) {
         }
 
         Text(
-            "⬡",
+            "N",
             color = LightGreen,
             fontSize = 28.sp
         )
@@ -275,7 +282,7 @@ fun HomeScreen(fa: Boolean) {
             if (fa) "شبکه خصوصی تو" else "Your private network",
             if (fa) "محیط اختصاصی ارتباطات تو"
             else "Your personal communication space",
-            "⬡"
+            "N"
         )
 
         Spacer(Modifier.height(12.dp))
@@ -467,7 +474,7 @@ fun SettingsScreen(
         NightCard(
             if (fa) "درباره NIGHTHEX" else "About NIGHTHEX",
             "VERSION 1.0",
-            "⬡"
+            "N"
         )
     }
 }
