@@ -252,7 +252,7 @@ object MessagingRepository {
             "conversations?select=id",
             token,
             "POST",
-            JSONObject().put("kind", "direct").put("title", ""),
+            JSONObject().put("kind", "direct").put("title", recipientUsername.trim()).put("created_by", ownerId),
             "return=representation"
         )
         val createdRaw = created.value ?: return RepositoryResult(error = created.error)
