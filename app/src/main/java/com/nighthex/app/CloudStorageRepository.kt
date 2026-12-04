@@ -27,8 +27,9 @@ data class CloudStorageResult<T>(
  */
 object CloudStorageRepository {
     private const val BUCKET = "nighthex-user-files"
+    internal const val MAX_FILE_SIZE_BYTES = 20L * 1024L * 1024L
 
-    private fun safeFileName(value: String): String? {
+    internal fun safeFileName(value: String): String? {
         val name = value.substringAfterLast('/').substringAfterLast('\\').trim()
         if (name.isBlank() || name == "." || name == "..") return null
         if (name.length > 180 || name.any { it.isISOControl() || it == '/' || it == '\\' }) return null
@@ -104,6 +105,9 @@ object CloudStorageRepository {
             ?: return CloudStorageResult(error = "File name contains unsupported characters.")
         if (token.isBlank() || userId.isBlank()) return CloudStorageResult(error = "Sign in to upload files.")
         if (bytes.isEmpty()) return CloudStorageResult(error = "The selected file is empty.")
+        if (bytes.size.toLong() > MAX_FILE_SIZE_BYTES) {
+            return CloudStorageResult(error = "Files must be 20 MB or smaller.")
+        }
         var connection: HttpURLConnection? = null
         return try {
             val path = "object/$BUCKET/${encodePath(userId)}/${encodePath(safeName)}"
