@@ -229,20 +229,16 @@ object MessagingRepository {
         username: String
     ): RepositoryResult<Boolean> {
         if (username.isBlank()) return RepositoryResult(error = "Username is required.")
-        val lookup = request(
-            "user_profiles?username=eq.${encoded(username.trim())}&select=id&limit=1",
-            token
+        val result = request(
+            "rpc/invite_to_channel",
+            token,
+            "POST",
+            JSONObject()
+                .put("target_channel", channelId)
+                .put("recipient_username", username.trim())
         )
-        val raw = lookup.value ?: return RepositoryResult(error = lookup.error)
-        val userId = try {
-            val rows = JSONArray(raw)
-            if (rows.length() == 0) null else rows.getJSONObject(0).optString("id")
-        } catch (_: Exception) { null }
-        if (userId.isNullOrBlank()) return RepositoryResult(error = "Member was not found.")
-        val payload = JSONObject().put("channel_id", channelId).put("user_id", userId)
-        val inserted = request("channel_members", token, "POST", payload, "return=minimal")
-        return if (inserted.isSuccess) RepositoryResult(value = true)
-        else RepositoryResult(error = inserted.error)
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
     }
 
     fun createDirectConversation(
