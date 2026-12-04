@@ -105,6 +105,20 @@ object MessagingRepository {
         }
     }
 
+
+    fun loadMainChannelPosts(token: String): RepositoryResult<List<ChatMessage>> =
+        loadMessages("main_channel_posts?deleted_at=is.null&select=id,author_id,body,created_at&order=created_at.asc", token)
+
+    fun sendMainChannelPost(
+        token: String,
+        authorId: String,
+        body: String
+    ): RepositoryResult<Boolean> = insertMessage(
+        "main_channel_posts",
+        JSONObject().put("author_id", authorId).put("body", body.trim()),
+        token
+    )
+
     fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
         loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at&order=created_at.asc", token)
 
