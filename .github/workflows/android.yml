@@ -23,5 +23,5 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Compile Android Kotlin sources
-        run: gradle compileDebugKotlin
+      - name: Run unit tests and compile Android Kotlin sources
+        run: gradle testDebugUnitTest compileDebugKotlin
