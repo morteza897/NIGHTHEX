@@ -59,7 +59,13 @@ class AuthViewModel : ViewModel() {
     }
 
     fun signOut() {
+        val token = _state.value.accessToken
         _state.value = AuthState()
+        if (!token.isNullOrBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                SupabaseAuth.signOut(token)
+            }
+        }
     }
 
     fun register(email: String, password: String) = authenticate(email, password, true)
