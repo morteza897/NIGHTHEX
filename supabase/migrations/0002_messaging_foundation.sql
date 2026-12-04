@@ -171,8 +171,7 @@ drop policy if exists "Owners can add conversation members" on public.conversati
 create policy "Owners can add conversation members"
 on public.conversation_members for insert to authenticated
 with check (
-    user_id = (select auth.uid())
-    or exists (
+    exists (
         select 1 from public.conversations c
         where c.id = conversation_id and c.created_by = (select auth.uid())
     )
