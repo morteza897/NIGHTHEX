@@ -826,7 +826,7 @@ private fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = profileUsername,
-                onValueChange = { profileUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24).lowercase() },
+                onValueChange = { profileUsername = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(24).lowercase() },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(if (fa) "شناسه کاربری (۳ تا ۲۴ حرف)" else "Username (3–24 characters)") },
                 singleLine = true,
