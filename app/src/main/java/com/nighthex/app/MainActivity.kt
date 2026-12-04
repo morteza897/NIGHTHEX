@@ -18,6 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -142,7 +147,9 @@ fun NighthexApp(
                     selectedTheme = selectedTheme,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
-                    onSignOut = onSignOut
+                    onSignOut = onSignOut,
+                    accessToken = authState.accessToken.orEmpty(),
+                    userId = authState.userId.orEmpty()
                 )
             }
         }
@@ -155,7 +162,8 @@ private data class InboxEntry(
     val subtitle: String,
     val symbol: String,
     val isSaved: Boolean = false,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val type: String = "conversation"
 )
 
 @Composable
@@ -165,12 +173,16 @@ private fun MessagingShell(
     selectedTheme: String,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    accessToken: String,
+    userId: String
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var openedEntry by remember { mutableStateOf<InboxEntry?>(null) }
     var showSavedMessages by remember { mutableStateOf(false) }
-    val savedMessages = remember { mutableStateListOf<String>() }
+    val savedMessages = remember { mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context)) } }
 
     Scaffold(
         containerColor = palette.background,
@@ -242,17 +254,26 @@ private fun MessagingShell(
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
                     palette = palette,
-                    messages = savedMessages
+                    messages = savedMessages,
+                    onMessagesChanged = { SavedMessagesStore.save(context, it) }
                 )
                 openedEntry != null -> ConversationScreen(
                     entry = openedEntry!!,
                     fa = fa,
                     palette = palette,
+                    accessToken = accessToken,
+                    userId = userId,
                     onBack = { openedEntry = null }
                 )
                 selectedTab == 0 -> InboxScreen(
                     fa = fa,
                     palette = palette,
+                    accessToken = accessToken,
+                    onOpenItem = { item ->
+                        openedEntry = InboxEntry(item.id, item.title, item.preview,
+                            if (item.type == "channel") "▤" else "●",
+                            updatedAt = 0L, type = item.type)
+                    },
                     onOpenSaved = { showSavedMessages = true },
                     onOpenChannel = {
                         openedEntry = InboxEntry(
@@ -280,7 +301,9 @@ private fun MessagingShell(
                     selectedTheme = selectedTheme,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
-                    onSignOut = onSignOut
+                    onSignOut = onSignOut,
+                    accessToken = accessToken,
+                    userId = userId
                 )
             }
         }
@@ -300,15 +323,22 @@ private fun ScreenTitle(title: String, subtitle: String, palette: NightTheme) {
 private fun InboxScreen(
     fa: Boolean,
     palette: NightTheme,
+    accessToken: String,
+    onOpenItem: (InboxItem) -> Unit,
     onOpenSaved: () -> Unit,
     onOpenChannel: () -> Unit
 ) {
-    val entries = remember {
-        listOf(
-            InboxEntry("saved", if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
-                if (fa) "فضای خصوصی و شخصی تو" else "Your private personal space",
-                "☆", isSaved = true, updatedAt = 1L)
-        )
+    val remoteItems = remember { mutableStateListOf<InboxItem>() }
+    var inboxError by remember { mutableStateOf("") }
+    LaunchedEffect(accessToken) {
+        if (accessToken.isNotBlank()) {
+            while (true) {
+                val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
+                result.value?.let { rows -> remoteItems.clear(); remoteItems.addAll(rows) }
+                inboxError = result.error.orEmpty()
+                delay(20000)
+            }
+        }
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(
@@ -324,6 +354,11 @@ private fun InboxScreen(
             palette = palette,
             onClick = onOpenChannel
         )
+        InboxRow(
+            title = if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
+            subtitle = if (fa) "فضای خصوصی و شخصی تو" else "Your private personal space",
+            symbol = "☆", pinned = false, palette = palette, onClick = onOpenSaved
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp)
@@ -336,14 +371,21 @@ private fun InboxScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
                 )
             }
-            items(entries.sortedByDescending { it.updatedAt }, key = { it.id }) { entry ->
+            items(remoteItems.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
                 InboxRow(
                     title = entry.title,
-                    subtitle = entry.subtitle,
-                    symbol = entry.symbol,
+                    subtitle = entry.preview.ifBlank { if (fa) "بدون پیام" else "No messages yet" },
+                    symbol = if (entry.type == "channel") "▤" else "●",
                     pinned = false,
                     palette = palette,
-                    onClick = onOpenSaved
+                    onClick = { onOpenItem(entry) }
+                )
+            }
+            if (inboxError.isNotBlank()) item {
+                Text(
+                    if (fa) "دریافت پیام‌ها انجام نشد؛ اتصال و مهاجرت دیتابیس را بررسی کن." else "Inbox could not be loaded. Check connection and database migration.",
+                    color = palette.muted, fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
             }
             item {
@@ -395,7 +437,8 @@ private fun InboxRow(
 private fun SavedMessagesScreen(
     fa: Boolean,
     palette: NightTheme,
-    messages: MutableList<String>
+    messages: MutableList<String>,
+    onMessagesChanged: (List<String>) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -438,6 +481,7 @@ private fun SavedMessagesScreen(
                 onClick = {
                     if (draft.isNotBlank()) {
                         messages.add(draft.trim())
+                        onMessagesChanged(messages.toList())
                         draft = ""
                     }
                 },
@@ -452,22 +496,62 @@ private fun ConversationScreen(
     entry: InboxEntry,
     fa: Boolean,
     palette: NightTheme,
+    accessToken: String,
+    userId: String,
     onBack: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenTitle(
-            entry.title,
-            if (fa) "صفحه مستقل گفتگو" else "Separate conversation page",
-            palette
+    val scope = rememberCoroutineScope()
+    val rows = remember(entry.id) { mutableStateListOf<ChatMessage>() }
+    var draft by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    LaunchedEffect(entry.id, accessToken) {
+        if (accessToken.isNotBlank()) {
+            val result = withContext(Dispatchers.IO) {
+                if (entry.type == "channel") MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                else MessagingRepository.loadConversationMessages(accessToken, entry.id)
+            }
+            result.value?.let { rows.clear(); rows.addAll(it) }
+            status = result.error.orEmpty()
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        ScreenTitle(entry.title, if (fa) "گفت‌وگوی مستقل" else "Conversation", palette)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(rows, key = { it.id }) { message ->
+                Text(message.body, color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp))
+            }
+        }
+        if (status.isNotBlank()) Text(
+            if (fa) "پیام‌ها بارگذاری نشدند؛ بررسی کن مهاجرت ۰۰۰۲ و ۰۰۰۴ اجرا شده باشد." else "Messages could not load; confirm migrations 0002 and 0004 are applied.",
+            color = palette.muted, fontSize = 10.sp
         )
-        Text(
-            if (fa) "نمایش پیام‌های این کانال پس از اتصال سرویس پیام‌رسانی فعال می‌شود."
-            else "Messages will appear here after the messaging service is connected.",
-            color = palette.muted,
-            fontSize = 12.sp,
-            lineHeight = 21.sp,
-            modifier = Modifier.padding(10.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = draft, onValueChange = { draft = it },
+                modifier = Modifier.weight(1f), singleLine = true,
+                placeholder = { Text(if (fa) "پیام بنویس..." else "Write a message...") })
+            Spacer(Modifier.width(7.dp))
+            Button(onClick = {
+                val text = draft.trim()
+                if (text.isNotEmpty()) scope.launch {
+                    val sent = withContext(Dispatchers.IO) {
+                        if (entry.type == "channel") MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text)
+                        else MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text)
+                    }
+                    if (sent.isSuccess) {
+                        val refreshed = withContext(Dispatchers.IO) {
+                            if (entry.type == "channel") MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                            else MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                        }
+                        refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                        draft = ""; status = ""
+                    } else status = sent.error.orEmpty()
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
+                Text(if (fa) "ارسال" else "Send")
+            }
+        }
     }
 }
 
@@ -528,8 +612,12 @@ private fun SettingsScreen(
     selectedTheme: String,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    accessToken: String,
+    userId: String
 ) {
+    val scope = rememberCoroutineScope()
+    var createdChannelId by remember { mutableStateOf("") }
     var themeExpanded by remember { mutableStateOf(false) }
     var channelExpanded by remember { mutableStateOf(false) }
     var inviteExpanded by remember { mutableStateOf(false) }
@@ -596,14 +684,18 @@ private fun SettingsScreen(
                     lineHeight = 18.sp
                 )
                 Button(
-                    onClick = { draftStatus = if (channelName.isBlank()) {
-                        if (fa) "نام کانال را وارد کن." else "Enter a channel name."
-                    } else {
-                        if (fa) "پیش‌نویس کانال آماده شد؛ هنوز به سرور ارسال نشده." else "Channel draft prepared; not sent to the server."
+                    onClick = { scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            MessagingRepository.createChannel(accessToken, userId, channelName, "", true)
+                        }
+                        createdChannelId = result.value.orEmpty()
+                        draftStatus = if (result.isSuccess) {
+                            if (fa) "کانال ساخته شد. برای دعوت، شناسه کاربری عضو را وارد کن." else "Channel created. Enter a member username to invite."
+                        } else result.error.orEmpty()
                     } },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
-                ) { Text(if (fa) "آماده‌سازی پیش‌نویس" else "Prepare draft") }
+                ) { Text(if (fa) "ساخت کانال" else "Create channel") }
                 if (draftStatus.isNotBlank()) Text(draftStatus, color = palette.muted, fontSize = 10.sp)
             }
         }
@@ -631,12 +723,19 @@ private fun SettingsScreen(
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
-                OutlinedButton(onClick = { draftStatus = if (member.isBlank()) {
-                    if (fa) "شناسه فرد را وارد کن." else "Enter the person's identifier."
-                } else {
-                    if (fa) "پیش‌نویس دعوت آماده شد؛ هنوز ارسال نشده." else "Invitation draft prepared; not sent."
+                OutlinedButton(onClick = { scope.launch {
+                    if (createdChannelId.isBlank()) {
+                        draftStatus = if (fa) "اول کانال را بساز." else "Create a channel first."
+                    } else {
+                        val result = withContext(Dispatchers.IO) {
+                            MessagingRepository.inviteToChannel(accessToken, createdChannelId, member)
+                        }
+                        draftStatus = if (result.isSuccess) {
+                            if (fa) "عضو به کانال اضافه شد." else "Member added to channel."
+                        } else result.error.orEmpty()
+                    }
                 } }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (fa) "آماده‌سازی دعوت" else "Prepare invitation")
+                    Text(if (fa) "دعوت به کانال" else "Invite to channel")
                 }
                 if (draftStatus.isNotBlank()) Text(draftStatus, color = palette.muted, fontSize = 10.sp)
             }
