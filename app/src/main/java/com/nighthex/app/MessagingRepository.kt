@@ -1,0 +1,259 @@
+package com.nighthex.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class InboxItem(
+    val type: String,
+    val id: String,
+    val title: String,
+    val preview: String,
+    val lastActivity: String,
+    val isPrivate: Boolean
+)
+
+data class ChatMessage(
+    val id: String,
+    val senderId: String,
+    val body: String,
+    val createdAt: String
+)
+
+data class RepositoryResult<T>(
+    val value: T? = null,
+    val error: String? = null
+) {
+    val isSuccess: Boolean get() = error == null && value != null
+}
+
+object MessagingRepository {
+    private fun encoded(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name())
+
+    private fun connection(path: String, token: String, method: String): HttpURLConnection {
+        val conn = URL("${SupabaseConfig.URL}/rest/v1/$path")
+            .openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("Accept", "application/json")
+        return conn
+    }
+
+    private fun request(
+        path: String,
+        token: String,
+        method: String = "GET",
+        body: JSONObject? = null,
+        prefer: String? = null
+    ): RepositoryResult<String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = connection(path, token, method)
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+            }
+            if (prefer != null) conn.setRequestProperty("Prefer", prefer)
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code in 200..299) RepositoryResult(value = response)
+            else {
+                val detail = runCatching { JSONObject(response).optString("message") }.getOrNull()
+                RepositoryResult(error = detail?.takeIf { it.isNotBlank() }
+                    ?: "Request failed ($code).")
+            }
+        } catch (e: Exception) {
+            RepositoryResult(error = e.message ?: "Network request failed.")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun loadInbox(token: String): RepositoryResult<List<InboxItem>> {
+        val result = request("rpc/get_my_inbox", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val array = JSONArray(raw)
+            val items = buildList {
+                for (i in 0 until array.length()) {
+                    val row = array.getJSONObject(i)
+                    add(
+                        InboxItem(
+                            type = row.optString("item_type"),
+                            id = row.optString("item_id"),
+                            title = row.optString("title"),
+                            preview = row.optString("preview"),
+                            lastActivity = row.optString("last_activity"),
+                            isPrivate = row.optBoolean("is_private")
+                        )
+                    )
+                }
+            }
+            RepositoryResult(value = items)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Inbox response could not be read.")
+        }
+    }
+
+    fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
+        loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at&order=created_at.asc", token)
+
+    fun loadChannelPosts(token: String, channelId: String): RepositoryResult<List<ChatMessage>> =
+        loadMessages("channel_posts?channel_id=eq.${encoded(channelId)}&deleted_at=is.null&select=id,author_id,body,created_at&order=created_at.asc", token)
+
+    private fun loadMessages(path: String, token: String): RepositoryResult<List<ChatMessage>> {
+        val result = request(path, token)
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val array = JSONArray(raw)
+            val items = buildList {
+                for (i in 0 until array.length()) {
+                    val row = array.getJSONObject(i)
+                    add(
+                        ChatMessage(
+                            id = row.optString("id"),
+                            senderId = row.optString("sender_id", row.optString("author_id")),
+                            body = row.optString("body"),
+                            createdAt = row.optString("created_at")
+                        )
+                    )
+                }
+            }
+            RepositoryResult(value = items)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Message response could not be read.")
+        }
+    }
+
+    fun sendConversationMessage(
+        token: String,
+        conversationId: String,
+        senderId: String,
+        body: String
+    ): RepositoryResult<Boolean> = insertMessage(
+        "messages",
+        JSONObject().put("conversation_id", conversationId)
+            .put("sender_id", senderId).put("body", body.trim()),
+        token
+    )
+
+    fun sendChannelPost(
+        token: String,
+        channelId: String,
+        authorId: String,
+        body: String
+    ): RepositoryResult<Boolean> = insertMessage(
+        "channel_posts",
+        JSONObject().put("channel_id", channelId)
+            .put("author_id", authorId).put("body", body.trim()),
+        token
+    )
+
+    private fun insertMessage(
+        table: String,
+        payload: JSONObject,
+        token: String
+    ): RepositoryResult<Boolean> {
+        if (payload.optString("body").isBlank()) return RepositoryResult(error = "Message is empty.")
+        val result = request(table, token, "POST", payload, "return=minimal")
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
+    fun createChannel(
+        token: String,
+        ownerId: String,
+        name: String,
+        description: String,
+        isPrivate: Boolean
+    ): RepositoryResult<String> {
+        if (name.isBlank()) return RepositoryResult(error = "Channel name is required.")
+        val payload = JSONObject()
+            .put("owner_id", ownerId)
+            .put("name", name.trim())
+            .put("description", description.trim())
+            .put("is_private", isPrivate)
+        val result = request("channels?select=id", token, "POST", payload, "return=representation")
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val array = JSONArray(raw)
+            if (array.length() == 0) RepositoryResult(error = "Channel was not created.")
+            else RepositoryResult(value = array.getJSONObject(0).getString("id"))
+        } catch (_: Exception) {
+            RepositoryResult(error = "Channel response could not be read.")
+        }
+    }
+
+    fun inviteToChannel(
+        token: String,
+        channelId: String,
+        username: String
+    ): RepositoryResult<Boolean> {
+        if (username.isBlank()) return RepositoryResult(error = "Username is required.")
+        val lookup = request(
+            "user_profiles?username=eq.${encoded(username.trim())}&select=id&limit=1",
+            token
+        )
+        val raw = lookup.value ?: return RepositoryResult(error = lookup.error)
+        val userId = try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) null else rows.getJSONObject(0).optString("id")
+        } catch (_: Exception) { null }
+        if (userId.isNullOrBlank()) return RepositoryResult(error = "Member was not found.")
+        val payload = JSONObject().put("channel_id", channelId).put("user_id", userId)
+        val inserted = request("channel_members", token, "POST", payload, "return=minimal")
+        return if (inserted.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = inserted.error)
+    }
+
+    fun createDirectConversation(
+        token: String,
+        ownerId: String,
+        recipientUsername: String
+    ): RepositoryResult<String> {
+        if (recipientUsername.isBlank()) return RepositoryResult(error = "Username is required.")
+        val lookup = request(
+            "user_profiles?username=eq.${encoded(recipientUsername.trim())}&select=id&limit=1",
+            token
+        )
+        val raw = lookup.value ?: return RepositoryResult(error = lookup.error)
+        val recipientId = try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) null else rows.getJSONObject(0).optString("id")
+        } catch (_: Exception) { null }
+        if (recipientId.isNullOrBlank()) return RepositoryResult(error = "Member was not found.")
+        if (recipientId == ownerId) return RepositoryResult(error = "You cannot start a chat with yourself.")
+
+        val created = request(
+            "conversations?select=id",
+            token,
+            "POST",
+            JSONObject().put("kind", "direct").put("title", ""),
+            "return=representation"
+        )
+        val createdRaw = created.value ?: return RepositoryResult(error = created.error)
+        val conversationId = try {
+            JSONArray(createdRaw).getJSONObject(0).getString("id")
+        } catch (_: Exception) { return RepositoryResult(error = "Conversation could not be created.") }
+
+        val member = request(
+            "conversation_members",
+            token,
+            "POST",
+            JSONObject().put("conversation_id", conversationId).put("user_id", recipientId),
+            "return=minimal"
+        )
+        return if (member.isSuccess) RepositoryResult(value = conversationId)
+        else RepositoryResult(error = member.error ?: "Could not add conversation member.")
+    }
+}
