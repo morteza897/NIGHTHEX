@@ -119,4 +119,39 @@ object UserProfileRepository {
             connection?.disconnect()
         }
     }
+    fun updateProfile(
+        userId: String,
+        accessToken: String,
+        username: String,
+        displayName: String
+    ): Boolean {
+        val normalized = username.trim().removePrefix("@").lowercase()
+        if (!normalized.matches(Regex("[a-z0-9_]{3,24}"))) return false
+        if (displayName.trim().length > 48) return false
+
+        var connection: HttpURLConnection? = null
+        return try {
+            val url = URL("${SupabaseConfig.URL}/rest/v1/user_profiles?id=eq.$userId")
+            connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "PATCH"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Prefer", "return=minimal")
+            val body = JSONObject()
+                .put("username", normalized)
+                .put("display_name", displayName.trim())
+                .put("updated_at", java.time.Instant.now().toString())
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
 }
