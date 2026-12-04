@@ -279,7 +279,7 @@ private fun MessagingShell(
                         openedEntry = InboxEntry(
                             "nathex", "NATHEX",
                             if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
-                            "N", updatedAt = 2L
+                            "N", updatedAt = 2L, type = "main"
                         )
                     }
                 )
@@ -507,8 +507,11 @@ private fun ConversationScreen(
     LaunchedEffect(entry.id, accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) {
-                if (entry.type == "channel") MessagingRepository.loadChannelPosts(accessToken, entry.id)
-                else MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                when (entry.type) {
+                    "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                    "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                    else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                }
             }
             result.value?.let { rows.clear(); rows.addAll(it) }
             status = result.error.orEmpty()
@@ -536,13 +539,19 @@ private fun ConversationScreen(
                 val text = draft.trim()
                 if (text.isNotEmpty()) scope.launch {
                     val sent = withContext(Dispatchers.IO) {
-                        if (entry.type == "channel") MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text)
-                        else MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text)
+                        when (entry.type) {
+                            "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text)
+                            "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text)
+                            else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text)
+                        }
                     }
                     if (sent.isSuccess) {
                         val refreshed = withContext(Dispatchers.IO) {
-                            if (entry.type == "channel") MessagingRepository.loadChannelPosts(accessToken, entry.id)
-                            else MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                            when (entry.type) {
+                                "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                                "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                                else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                            }
                         }
                         refreshed.value?.let { rows.clear(); rows.addAll(it) }
                         draft = ""; status = ""
