@@ -526,6 +526,9 @@ private fun ConversationScreen(
     val rows = remember(entry.id) { mutableStateListOf<ChatMessage>() }
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var actionLoading by remember { mutableStateOf(false) }
     LaunchedEffect(entry.id, accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) {
@@ -556,7 +559,11 @@ private fun ConversationScreen(
             items(rows, key = { it.id }) { message ->
                 Text(message.body, color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp))
+                        .background(palette.surface, RoundedCornerShape(12.dp))
+                        .clickable(enabled = message.senderId == userId) {
+                            selectedMessage = message
+                            editDraft = message.body
+                        }.padding(13.dp))
             }
         }
         if (status.isNotBlank()) Text(
@@ -594,6 +601,70 @@ private fun ConversationScreen(
                 Text(if (fa) "ارسال" else "Send")
             }
         }
+    }
+    selectedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { if (!actionLoading) selectedMessage = null },
+            title = { Text(if (fa) "مدیریت پیام خودت" else "Manage your message") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it.take(4000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "ویرایش پیام" else "Edit message") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !actionLoading && editDraft.trim().isNotEmpty(),
+                    onClick = {
+                        actionLoading = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.editMessage(accessToken, entry.type, message.id, editDraft)
+                            }
+                            if (result.isSuccess) {
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    when (entry.type) {
+                                        "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                                        "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                                        else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                                    }
+                                }
+                                refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                                selectedMessage = null
+                                status = ""
+                            } else status = result.error.orEmpty()
+                            actionLoading = false
+                        }
+                    }
+                ) { Text(if (actionLoading) "…" else if (fa) "ذخیره" else "Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        enabled = !actionLoading,
+                        onClick = {
+                            actionLoading = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    MessagingRepository.deleteMessage(accessToken, entry.type, message.id)
+                                }
+                                if (result.isSuccess) {
+                                    rows.removeAll { it.id == message.id }
+                                    selectedMessage = null
+                                    status = ""
+                                } else status = result.error.orEmpty()
+                                actionLoading = false
+                            }
+                        }
+                    ) { Text(if (fa) "حذف" else "Delete", color = Color(0xFFFF7777)) }
+                    TextButton(onClick = { selectedMessage = null }, enabled = !actionLoading) {
+                        Text(if (fa) "لغو" else "Cancel")
+                    }
+                }
+            }
+        )
     }
 }
 
