@@ -782,8 +782,8 @@ private fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (fa) "فعلاً فرم آماده است؛ ساخت کانال و ارسال دعوت پس از اتصال امن به سرور فعال می‌شود."
-                    else "The form is ready; channel creation and invitations will activate after secure server integration.",
+                    if (fa) "کانال به‌صورت خصوصی ساخته می‌شود؛ دعوت اعضا با شناسه کاربری انجام می‌شود."
+                    else "The channel is created privately; invite members by username.",
                     color = palette.muted,
                     fontSize = 10.sp,
                     lineHeight = 18.sp
@@ -807,7 +807,7 @@ private fun SettingsScreen(
 
         SettingsRow(
             if (fa) "دعوت عضو" else "Invite a member",
-            if (fa) "دعوت افراد به NATHEX" else "Invite people to NATHEX",
+            if (fa) "دعوت به کانال ساخته‌شده" else "Invite to your created channel",
             "♙", palette
         ) { inviteExpanded = !inviteExpanded }
         if (inviteExpanded) {
@@ -817,12 +817,12 @@ private fun SettingsScreen(
                     value = member,
                     onValueChange = { member = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "ایمیل یا شناسه فرد" else "Person's username") },
+                    label = { Text(if (fa) "شناسه کاربری فرد" else "Person's username") },
                     singleLine = true
                 )
                 Text(
-                    if (fa) "دعوت واقعی بعد از تکمیل سرویس عضویت و کنترل دسترسی فعال می‌شود."
-                    else "Real invitations will activate after membership and access-control services are completed.",
+                    if (fa) "فقط مالک کانال می‌تواند عضو جدید اضافه کند."
+                    else "Only the channel owner can add a new member.",
                     color = palette.muted,
                     fontSize = 10.sp,
                     lineHeight = 18.sp,
