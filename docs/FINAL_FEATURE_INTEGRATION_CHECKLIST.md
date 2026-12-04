@@ -22,8 +22,8 @@ The following areas are intentionally not being activated during the foundation 
 - Direct and group messaging, delivery state, edits, deletion, and message history.
 - Member discovery, search, contact relationships, and requests.
 - Public/private channel creation, membership, publishing, and moderation.
-- Attachments, image/video/file transfer, storage quotas, and download controls (a private per-user Supabase Storage bucket and owner-only object policies are staged in migration 0008; upload/download UI and real quota enforcement remain pending).
-- Verify the Supabase Free plan's current storage and bandwidth allowances before promising any quota; do not enable paid overages or services without explicit approval.
+- Private cloud files: bucket and owner-only policies are staged in migration 0008; upload/list/download/delete UI is implemented with a 20 MB per-file ceiling. Actual provider free quota and bandwidth remain to be verified.
+- Verify the Supabase Free plan's current storage and bandwidth allowances before promising any total quota; do not enable paid overages or services without explicit approval.
 - Notifications, unread counts, and synchronization across devices.
 - Owner dashboard, account lookup, blocking/unblocking, and audit history.
 - Any additional retained capabilities from the original NIGHTHEX scope.
