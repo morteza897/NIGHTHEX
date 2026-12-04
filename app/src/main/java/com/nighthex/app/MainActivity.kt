@@ -725,6 +725,7 @@ private fun SettingsScreen(
     userId: String
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var createdChannelId by remember { mutableStateOf("") }
     var themeExpanded by remember { mutableStateOf(false) }
     var channelExpanded by remember { mutableStateOf(false) }
