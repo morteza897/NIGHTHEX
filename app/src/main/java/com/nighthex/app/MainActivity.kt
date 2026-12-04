@@ -34,6 +34,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.state.collectAsState()
+            LaunchedEffect(Unit) {
+                SessionStore.read(this@MainActivity)?.let(authViewModel::restoreSession)
+            }
+            LaunchedEffect(authState.authenticated, authState.refreshToken) {
+                if (authState.authenticated) {
+                    authState.refreshToken?.let { SessionStore.save(this@MainActivity, it) }
+                }
+            }
             var preferredLanguage by remember {
                 mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
@@ -55,7 +63,11 @@ class MainActivity : ComponentActivity() {
                 },
                 isAuthenticated = authState.authenticated,
                 onAuthenticated = {},
-                authViewModel = authViewModel
+                authViewModel = authViewModel,
+                onSignOut = {
+                    SessionStore.clear(this@MainActivity)
+                    authViewModel.signOut()
+                }
             )
         }
     }
@@ -67,7 +79,8 @@ fun NighthexApp(
     onLanguageChange: (String) -> Unit,
     isAuthenticated: Boolean,
     onAuthenticated: () -> Unit,
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val fa = language == "fa"
@@ -87,7 +100,8 @@ fun NighthexApp(
             if (!isAuthenticated) {
                 AuthScreen(
                     onAuthenticated = onAuthenticated,
-                    authViewModel = authViewModel
+                    authViewModel = authViewModel,
+                    language = language
                 )
             } else {
                 Scaffold(
@@ -160,7 +174,8 @@ fun NighthexApp(
                             3 -> ChannelsScreen(fa)
                             4 -> SettingsScreen(
                                 language = language,
-                                onLanguageChange = onLanguageChange
+                                onLanguageChange = onLanguageChange,
+                                onSignOut = onSignOut
                             )
                         }
                     }
@@ -420,7 +435,8 @@ fun ChannelsScreen(fa: Boolean) {
 @Composable
 fun SettingsScreen(
     language: String,
-    onLanguageChange: (String) -> Unit
+    onLanguageChange: (String) -> Unit,
+    onSignOut: () -> Unit
 ) {
     val fa = language == "fa"
 
@@ -476,6 +492,19 @@ fun SettingsScreen(
             "VERSION 1.0",
             "N"
         )
+        Button(
+            onClick = onSignOut,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Olive,
+                contentColor = Color.White
+            )
+        ) {
+            Text(if (fa) "خروج از حساب" else "Sign out")
+        }
+
     }
 }
 
