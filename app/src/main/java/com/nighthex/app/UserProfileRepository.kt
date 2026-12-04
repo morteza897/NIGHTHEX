@@ -7,6 +7,11 @@ import java.net.URL
 
 object UserProfileRepository {
 
+    internal fun normalizeUsername(username: String): String? {
+        val normalized = username.trim().removePrefix("@").lowercase()
+        return normalized.takeIf { it.matches(Regex("[a-z0-9_]{3,24}")) }
+    }
+
     fun getProfile(userId: String, accessToken: String): UserProfile? {
         var connection: HttpURLConnection? = null
 
@@ -125,8 +130,7 @@ object UserProfileRepository {
         username: String,
         displayName: String
     ): Boolean {
-        val normalized = username.trim().removePrefix("@").lowercase()
-        if (!normalized.matches(Regex("[a-z0-9_]{3,24}"))) return false
+        val normalized = normalizeUsername(username) ?: return false
         if (displayName.trim().length > 48) return false
 
         var connection: HttpURLConnection? = null
