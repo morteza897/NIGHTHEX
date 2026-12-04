@@ -58,7 +58,7 @@ object SavedMessagesStore {
     fun save(context: Context, messages: List<String>) {
         try {
             val array = JSONArray()
-            messages.forEach(array::put)
+            messages.forEach { array.put(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             val packed = cipher.iv + cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
