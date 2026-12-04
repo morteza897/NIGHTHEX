@@ -40,3 +40,19 @@ Application owners can block or unblock accounts through the `admin_set_user_blo
 ## Build validation
 
 GitHub Actions runs `gradle compileDebugKotlin` on pushes to `main`. This validates Kotlin compilation; it is not the final APK build.
+
+## Deferred feature activation policy
+
+The remaining product capabilities are intentionally not being switched on one by one. They will be reviewed together near the end of development, with their final behavior, permissions, privacy rules, and user experience agreed as one coherent plan. Only after that review will the remaining feature set be implemented and enabled in a coordinated integration phase.
+
+Until then, work is limited to foundations that do not prematurely expose unfinished features:
+- authentication, session handling, and profile foundations;
+- database structure and row-level security;
+- shared app architecture, localization, and design consistency;
+- automated validation, tests, and technical documentation.
+
+Placeholder screens are not considered working features. No unfinished messaging, calls, media sharing, discovery, or administration controls should be presented as operational until their end-to-end implementation and security checks are complete.
+
+## Quality checks
+
+The GitHub Actions validation workflow runs JVM unit tests and Kotlin compilation. A passing result is not proof that the app has been tested on physical devices or that the Supabase migrations have been applied. Final integrated feature testing and APK packaging remain later milestones.
