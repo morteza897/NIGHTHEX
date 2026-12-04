@@ -737,6 +737,27 @@ private fun SettingsScreen(
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
     var cloudFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
+    var pendingDownloadName by remember { mutableStateOf("") }
+    val cloudSavePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null && pendingDownloadName.isNotBlank()) scope.launch {
+            cloudLoading = true
+            val result = withContext(Dispatchers.IO) {
+                CloudStorageRepository.downloadFile(accessToken, userId, pendingDownloadName)
+            }
+            val saved = if (result.isSuccess) withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(result.value) }
+                    true
+                }.getOrDefault(false)
+            } else false
+            cloudStatus = if (saved) {
+                if (fa) "فایل دریافت شد." else "File downloaded."
+            } else result.error ?: if (fa) "ذخیره فایل ناموفق بود." else "Could not save file."
+            cloudLoading = false
+        }
+    }
     val cloudFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -921,6 +942,36 @@ private fun SettingsScreen(
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(file.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text("${file.sizeBytes / 1024} KB", color = palette.muted, fontSize = 10.sp)
+                        Text(
+                            "↓",
+                            color = palette.accent,
+                            modifier = Modifier.clickable {
+                                pendingDownloadName = file.name
+                                cloudSavePicker.launch(file.name)
+                            }.padding(horizontal = 10.dp),
+                            fontSize = 18.sp
+                        )
+                        Text(
+                            "×",
+                            color = palette.muted,
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    cloudLoading = true
+                                    val deleted = withContext(Dispatchers.IO) {
+                                        CloudStorageRepository.deleteFile(accessToken, userId, file.name)
+                                    }
+                                    cloudStatus = if (deleted.isSuccess) {
+                                        if (fa) "فایل حذف شد." else "File deleted."
+                                    } else deleted.error.orEmpty()
+                                    val refreshed = withContext(Dispatchers.IO) {
+                                        CloudStorageRepository.listFiles(accessToken, userId)
+                                    }
+                                    cloudFiles = refreshed.value.orEmpty()
+                                    cloudLoading = false
+                                }
+                            }.padding(horizontal = 8.dp),
+                            fontSize = 18.sp
+                        )
                     }
                 }
                 Button(
