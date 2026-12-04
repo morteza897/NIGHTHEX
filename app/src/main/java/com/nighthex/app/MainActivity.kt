@@ -42,6 +42,12 @@ class MainActivity : ComponentActivity() {
                     authState.refreshToken?.let { SessionStore.save(this@MainActivity, it) }
                 }
             }
+            LaunchedEffect(authState.loading, authState.authenticated, authState.message) {
+                if (!authState.loading && !authState.authenticated &&
+                    authState.message.startsWith("Session expired")) {
+                    SessionStore.clear(this@MainActivity)
+                }
+            }
             var preferredLanguage by remember {
                 mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
