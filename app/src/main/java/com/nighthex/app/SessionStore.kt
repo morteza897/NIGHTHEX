@@ -52,7 +52,10 @@ object SessionStore {
             .getString(ENTRY, null) ?: return null
         return try {
             val packed = Base64.decode(encoded, Base64.NO_WRAP)
-            if (packed.size <= 12) return null
+            if (packed.size <= 12) {
+                clear(context)
+                return null
+            }
             val iv = packed.copyOfRange(0, 12)
             val encrypted = packed.copyOfRange(12, packed.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
