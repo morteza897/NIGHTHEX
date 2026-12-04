@@ -9,17 +9,14 @@ data class AuthResult(
     val success: Boolean,
     val message: String,
     val accessToken: String? = null,
-    val refreshToken: String? = null
+    val refreshToken: String? = null,
+    val userId: String? = null
 )
 
 object SupabaseAuth {
 
     fun signUp(email: String, password: String): AuthResult {
-        return request(
-            "signup",
-            email,
-            password
-        )
+        return request("signup", email, password)
     }
 
     fun signIn(email: String, password: String): AuthResult {
@@ -35,6 +32,7 @@ object SupabaseAuth {
         email: String,
         password: String
     ): AuthResult {
+
         var connection: HttpURLConnection? = null
 
         return try {
@@ -42,8 +40,7 @@ object SupabaseAuth {
                 "${SupabaseConfig.URL}/auth/v1/$path"
             )
 
-            connection =
-                url.openConnection() as HttpURLConnection
+            connection = url.openConnection() as HttpURLConnection
 
             connection.requestMethod = "POST"
             connection.connectTimeout = 15000
@@ -54,12 +51,10 @@ object SupabaseAuth {
                 "apikey",
                 SupabaseConfig.PUBLISHABLE_KEY
             )
-
             connection.setRequestProperty(
                 "Content-Type",
                 "application/json"
             )
-
             connection.setRequestProperty(
                 "Accept",
                 "application/json"
@@ -82,13 +77,20 @@ object SupabaseAuth {
                 connection.errorStream
             }
 
-            val response = stream.bufferedReader().use {
+            val response = stream?.bufferedReader()?.use {
                 it.readText()
+            }.orEmpty()
+
+            val json = if (response.isNotBlank()) {
+                JSONObject(response)
+            } else {
+                JSONObject()
             }
 
-            val json = JSONObject(response)
-
             if (status in 200..299) {
+
+                val user = json.optJSONObject("user")
+
                 val token = json.optString(
                     "access_token",
                     ""
@@ -99,6 +101,11 @@ object SupabaseAuth {
                     ""
                 ).ifBlank { null }
 
+                val userId = user?.optString(
+                    "id",
+                    ""
+                )?.ifBlank { null }
+
                 AuthResult(
                     success = true,
                     message = if (token == null) {
@@ -107,9 +114,12 @@ object SupabaseAuth {
                         "Authentication successful."
                     },
                     accessToken = token,
-                    refreshToken = refresh
+                    refreshToken = refresh,
+                    userId = userId
                 )
+
             } else {
+
                 AuthResult(
                     success = false,
                     message = json.optString(
@@ -118,7 +128,10 @@ object SupabaseAuth {
                             "message",
                             json.optString(
                                 "error_description",
-                                "Authentication failed."
+                                json.optString(
+                                    "error",
+                                    "Authentication failed."
+                                )
                             )
                         )
                     )
@@ -126,10 +139,12 @@ object SupabaseAuth {
             }
 
         } catch (e: Exception) {
+
             AuthResult(
                 success = false,
                 message = e.message ?: "Connection error."
             )
+
         } finally {
             connection?.disconnect()
         }
