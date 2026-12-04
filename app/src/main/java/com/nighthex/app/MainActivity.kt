@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
                 isAuthenticated = authState.authenticated,
                 onAuthenticated = {},
                 authViewModel = authViewModel,
+                accessToken = authState.accessToken.orEmpty(),
+                userId = authState.userId.orEmpty(),
                 onSignOut = {
                     SessionStore.clear(this@MainActivity)
                     authViewModel.signOut()
@@ -117,6 +119,8 @@ fun NighthexApp(
     isAuthenticated: Boolean,
     onAuthenticated: () -> Unit,
     authViewModel: AuthViewModel,
+    accessToken: String,
+    userId: String,
     onSignOut: () -> Unit
 ) {
     val fa = language == "fa"
@@ -148,8 +152,8 @@ fun NighthexApp(
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
-                    accessToken = authState.accessToken.orEmpty(),
-                    userId = authState.userId.orEmpty()
+                    accessToken = accessToken,
+                    userId = userId
                 )
             }
         }
