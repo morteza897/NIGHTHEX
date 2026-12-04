@@ -19,10 +19,10 @@ This document records the features that must remain deferred until the coordinat
 
 The following areas are intentionally not being activated during the foundation phase:
 
-- Direct and group messaging, delivery state, edits, deletion, and message history.
+- Direct and group messaging foundations, including sending/history and sender-authorized edit/soft-delete UI; end-to-end multi-account verification and coordinated activation remain pending. Delivery state is not implemented.
 - Member discovery, search, contact relationships, and requests.
 - Public/private channel creation, membership, publishing, and moderation.
-- Private cloud files: bucket and owner-only policies are staged in migration 0008; upload/list/download/delete UI is implemented with a 20 MB per-file ceiling. Actual provider free quota and bandwidth remain to be verified.
+- Private cloud files: bucket and owner-only policies are staged in migration 0008; streaming upload/download and paginated listing are implemented without an app-imposed file-size ceiling. Actual provider per-file limits, free quota, and bandwidth still apply and must be verified.
 - Verify the Supabase Free plan's current storage and bandwidth allowances before promising any total quota; do not enable paid overages or services without explicit approval.
 - Notifications, unread counts, and synchronization across devices.
 - Owner dashboard, account lookup, blocking/unblocking, and audit history.
