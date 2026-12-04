@@ -31,7 +31,7 @@ object CloudStorageRepository {
     private fun safeFileName(value: String): String? {
         val name = value.substringAfterLast('/').substringAfterLast('\\').trim()
         if (name.isBlank() || name == "." || name == "..") return null
-        if (name.length > 180 || !name.matches(Regex("[A-Za-z0-9._-]+"))) return null
+        if (name.length > 180 || name.any { it.isISOControl() || it == '/' || it == '\\' }) return null
         return name
     }
 
