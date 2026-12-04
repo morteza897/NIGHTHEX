@@ -746,9 +746,12 @@ private fun SettingsScreen(
             val result = withContext(Dispatchers.IO) {
                 CloudStorageRepository.downloadFile(accessToken, userId, pendingDownloadName)
             }
-            val saved = if (result.isSuccess) withContext(Dispatchers.IO) {
+            val bytes = result.value
+            val saved = if (bytes != null) withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(result.value) }
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open destination.")
+                    output.use { it.write(bytes) }
                     true
                 }.getOrDefault(false)
             } else false
