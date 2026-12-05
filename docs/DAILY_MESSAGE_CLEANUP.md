@@ -18,7 +18,7 @@
 - The Edge Function uses the server-injected secret key and Supabase Storage API to list and delete only chat-media objects older than the Tehran midnight cutoff. It does not directly delete rows from `storage.objects`.
 - The existing `nighthex-user-files` personal cloud bucket is intentionally not purged; it may contain documents and personal files rather than temporary chat attachments.
 - The scheduled database function first performs database cleanup, then dispatches the Edge Function through `pg_net`.
-- The cron job runs daily at 20:30 UTC (00:00 Asia/Tehran).
+- The primary cron job runs at 20:30 UTC (00:00 Asia/Tehran), with idempotent retry dispatches at 20:35 and 20:45 UTC (00:05 and 00:15 Tehran) to recover from transient Storage/API failures.
 
 ## Verification and remaining integration
 
