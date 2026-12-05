@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.net.Uri
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.request.CachePolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -811,6 +812,7 @@ private fun ConversationScreen(
                                 .data(MessagingRepository.authenticatedAttachmentUrl(attachmentPath))
                                 .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
                                 .addHeader("Authorization", "Bearer $accessToken")
+                                .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
                                 .crossfade(true).build()
                             AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(top = 8.dp))
