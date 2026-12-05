@@ -14,6 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.net.Uri
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -738,6 +741,10 @@ private fun ConversationScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
+    var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
+    var attachmentBusy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedAttachment = uri }
     LaunchedEffect(entry.id, accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) {
