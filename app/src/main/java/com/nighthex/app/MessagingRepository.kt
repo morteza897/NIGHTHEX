@@ -533,4 +533,18 @@ object MessagingRepository {
             RepositoryResult(error = "Conversation response could not be read.")
         }
     }
+
+    fun loadNighthexUnreadCount(token: String): RepositoryResult<Int> {
+        val result = request("rpc/get_nighthex_unread_count", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return raw.trim().toIntOrNull()?.let { RepositoryResult(value = it.coerceAtLeast(0)) }
+            ?: RepositoryResult(error = "Unread count response could not be read.")
+    }
+
+    fun markNighthexRead(token: String): RepositoryResult<Boolean> {
+        val result = request("rpc/mark_nighthex_read", token, "POST", JSONObject())
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
 }
