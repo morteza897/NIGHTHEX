@@ -6,7 +6,7 @@
 - Maximum logical allocation: 1,000 GiB (approximately 1 TiB).
 
 ## Current physical capacity
-The connected Supabase Free project has a 1 GiB shared Storage allowance. That is the only enabled provider in the staged registry. It is shared by the whole project; it is not 1 GiB per member and it is not enough to make all 10 GiB personal allocations physically usable.
+The current Supabase Free plan includes a 1 GiB Storage allowance shared at the organization level across its projects. That is the only enabled provider in the staged registry. It is not 1 GiB per member, and usage by other projects in the organization can reduce the capacity actually remaining for NIGHTHEX.
 
 The app and database therefore distinguish:
 - **Allocated quota:** 10 GiB assigned to each account.
