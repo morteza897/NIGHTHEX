@@ -156,7 +156,7 @@ class AuthViewModel : ViewModel() {
     }
 
     private fun authenticate(email: String, password: String, register: Boolean, deviceId: String) {
-        val validationError = AuthValidation.errorFor(email, password)
+        val validationError = AuthValidation.errorFor(email, password, requireStrongPassword = register)
         if (validationError != null) {
             _state.value = AuthState(message = validationError)
             return
