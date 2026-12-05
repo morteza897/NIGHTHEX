@@ -26,6 +26,8 @@ fun AuthScreen(
         "validation.email_invalid" -> if (fa) "فرمت ایمیل معتبر نیست." else "Enter a valid email address."
         "validation.password_required" -> if (fa) "رمز عبور را وارد کن." else "Enter your password."
         "validation.password_too_short" -> if (fa) "رمز عبور باید حداقل ۸ نویسه باشد." else "Password must have at least 8 characters."
+        "validation.password_strong_length" -> if (fa) "برای حساب جدید، رمز باید حداقل ۱۲ نویسه باشد." else "New account passwords must be at least 12 characters."
+        "validation.password_complexity" -> if (fa) "رمز باید شامل حروف بزرگ و کوچک، عدد و نماد باشد." else "Use uppercase and lowercase letters, a number, and a symbol."
         else -> state.message
     }
 
@@ -72,6 +74,15 @@ fun AuthScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.loading
         )
+        if (isRegister) {
+            Text(
+                if (fa) "رمز قوی: حداقل ۱۲ نویسه، حروف بزرگ و کوچک، عدد و نماد."
+                else "Strong password: 12+ characters, uppercase and lowercase letters, a number, and a symbol.",
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
