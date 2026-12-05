@@ -27,6 +27,36 @@ data class AuthState(
 class AuthViewModel : ViewModel() {
     private val _state = MutableStateFlow(AuthState())
     val state: StateFlow<AuthState> = _state
+    @Volatile private var securityCheckRunning = false
+
+    fun refreshSecurityState(deviceId: String) {
+        val current = _state.value
+        val token = current.accessToken ?: return
+        if (!current.authenticated || securityCheckRunning) return
+        securityCheckRunning = true
+        viewModelScope.launch {
+            try {
+                val registered = withContext(Dispatchers.IO) {
+                    MessagingRepository.registerCurrentDevice(token, deviceId)
+                }
+                if (!registered.isSuccess || registered.value != true) {
+                    _state.value = AuthState(message = registered.error
+                        ?: "This device is no longer authorized. Please sign in again.")
+                    return@launch
+                }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (access.isSuccess && access.value?.isBlocked == true) {
+                    _state.value = current.copy(accessBlocked = true,
+                        blockReason = access.value?.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator.")
+                }
+            } finally {
+                securityCheckRunning = false
+            }
+        }
+    }
 
     fun restoreSession(refreshToken: String, deviceId: String) {
         if (_state.value.loading || _state.value.authenticated) return
@@ -54,10 +84,12 @@ class AuthViewModel : ViewModel() {
                     MessagingRepository.loadAccountAccess(token)
                 }
                 if (!access.isSuccess) {
+                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
                     _state.value = AuthState(message = "Could not verify account access. Please try again.")
                     return@launch
                 }
                 if (access.value?.isBlocked == true) {
+                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
                     _state.value = AuthState(
                         accessBlocked = true,
                         blockReason = access.value?.blockReason,
@@ -162,10 +194,12 @@ class AuthViewModel : ViewModel() {
                     MessagingRepository.loadAccountAccess(token)
                 }
                 if (!access.isSuccess) {
+                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
                     _state.value = AuthState(message = "Could not verify account access. Please try again.")
                     return@launch
                 }
                 if (access.value?.isBlocked == true) {
+                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
                     _state.value = AuthState(
                         accessBlocked = true,
                         blockReason = access.value.blockReason,
