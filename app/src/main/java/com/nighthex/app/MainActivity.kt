@@ -182,7 +182,8 @@ fun NighthexApp(
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
                     accessToken = accessToken,
-                    userId = userId
+                    userId = userId,
+                    isAdmin = isAdmin
                 )
             }
         }
