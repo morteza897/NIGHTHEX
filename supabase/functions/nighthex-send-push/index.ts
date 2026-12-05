@@ -68,8 +68,8 @@ Deno.serve(async (req: Request) => {
   if (deviceError) return json({ error: "Could not load notification devices" }, 502);
   if (!devices?.length) return json({ ok: true, sent: 0, recipients: recipientIds.length });
 
-  // ntfy.sh topics are public. Each device gets a 256-bit random topic, and
-  // notifications deliberately contain no message body, sender, or account data.
+  // ntfy.sh topics are public. NIGHTHEX uses one random 256-bit room topic
+  // to stay within the free publish quota; alerts contain no private content.
   const topics = [...new Set(devices.map((device) => device.ntfy_topic).filter(Boolean))];
   const results = await Promise.allSettled(topics.map(async (topic) => {
     if (!/^nhx_[a-f0-9]{64}$/.test(topic)) throw new Error("Invalid ntfy topic");
