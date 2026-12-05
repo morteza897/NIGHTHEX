@@ -2,6 +2,9 @@ package com.nighthex.app
 
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -116,6 +119,7 @@ class MainActivity : FragmentActivity() {
                     appLocked = enabled
                 },
                 onAppUnlocked = { appLocked = false },
+                onAppRelock = { appLocked = true },
                 onThemeChange = {
                     selectedTheme = it
                     prefs.edit().putString("theme", it).apply()
@@ -147,6 +151,7 @@ fun NighthexApp(
     appLocked: Boolean,
     onAppLockChange: (Boolean) -> Unit,
     onAppUnlocked: () -> Unit,
+    onAppRelock: () -> Unit,
     onThemeChange: (String) -> Unit,
     isAuthenticated: Boolean,
     isAdmin: Boolean,
@@ -159,6 +164,14 @@ fun NighthexApp(
     userId: String,
     onSignOut: () -> Unit
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, appLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && appLockEnabled) onAppRelock()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val fa = language == "fa"
     val palette = NightThemes[selectedTheme] ?: NightThemes.getValue("default")
     CompositionLocalProvider(
@@ -352,6 +365,8 @@ private fun MessagingShell(
                     fa = fa,
                     palette = palette,
                     selectedTheme = selectedTheme,
+                    appLockEnabled = appLockEnabled,
+                    onAppLockChange = onAppLockChange,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
@@ -360,6 +375,79 @@ private fun MessagingShell(
                     isAdmin = isAdmin
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AppLockScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    onUnlocked: () -> Unit
+) {
+    val activity = LocalContext.current as? FragmentActivity
+    var status by remember { mutableStateOf("") }
+    var promptStarted by remember { mutableStateOf(false) }
+    val authenticate = remember(activity) {
+        {
+            if (activity == null) {
+                status = if (fa) "امکان بازکردن قفل در این دستگاه وجود ندارد." else "Unlock is unavailable on this device."
+            } else {
+                val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                val availability = BiometricManager.from(activity).canAuthenticate(authenticators)
+                if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+                    status = if (fa) "قفل صفحه یا اثر انگشت گوشی در دسترس نیست." else "Device authentication is unavailable."
+                } else {
+                    val prompt = BiometricPrompt(
+                        activity,
+                        ContextCompat.getMainExecutor(activity),
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                onUnlocked()
+                            }
+                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                status = errString.toString()
+                            }
+                            override fun onAuthenticationFailed() {
+                                status = if (fa) "تأیید انجام نشد؛ دوباره تلاش کن." else "Not recognized. Try again."
+                            }
+                        }
+                    )
+                    val info = BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("NIGHTHEX")
+                        .setSubtitle(if (fa) "برای ورود هویتت را تأیید کن" else "Authenticate to unlock NIGHTHEX")
+                        .setAllowedAuthenticators(authenticators)
+                        .build()
+                    prompt.authenticate(info)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!promptStarted) {
+            promptStarted = true
+            authenticate()
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(palette.background).padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("NIGHTHEX", color = palette.accent, fontSize = 27.sp,
+            fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Spacer(Modifier.height(18.dp))
+        Text(if (fa) "برنامه قفل است" else "App locked",
+            color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (status.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(status, color = palette.muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = { authenticate() },
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
+            Text(if (fa) "تلاش دوباره" else "Try again")
         }
     }
 }
@@ -1067,6 +1155,32 @@ private fun SettingsScreen(
                 }
                 if (moderationStatus.isNotBlank()) Text(moderationStatus, color = palette.muted, fontSize = 10.sp)
             }
+        }
+
+        SettingsRow(
+            if (fa) "قفل برنامه" else "App lock",
+            if (appLockEnabled) {
+                if (fa) "فعال — اثر انگشت یا قفل صفحه" else "On — biometrics or device lock"
+            } else {
+                if (fa) "غیرفعال" else "Off"
+            },
+            "🔒", palette
+        ) {
+            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            val availability = BiometricManager.from(context).canAuthenticate(authenticators)
+            if (appLockEnabled) {
+                onAppLockChange(false)
+            } else if (availability == BiometricManager.BIOMETRIC_SUCCESS) {
+                onAppLockChange(true)
+            } else {
+                draftStatus = if (fa) "ابتدا قفل صفحه یا اثر انگشت گوشی را از تنظیمات اندروید فعال کن."
+                    else "Set up a screen lock or fingerprint in Android settings first."
+            }
+        }
+        if (draftStatus.contains("قفل صفحه") || draftStatus.contains("Set up a screen lock")) {
+            Text(draftStatus, color = palette.muted, fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
 
         SettingsRow(
