@@ -183,7 +183,7 @@ class AuthViewModel : ViewModel() {
                     return@launch
                 }
                 val registeredDevice = withContext(Dispatchers.IO) {
-                    MessagingRepository.registerCurrentDevice(token, deviceId)
+                    MessagingRepository.registerCurrentDevice(token, deviceId, reauth = true)
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
