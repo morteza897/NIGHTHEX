@@ -2,7 +2,6 @@ package com.nighthex.app
 
 import android.Manifest
 import android.content.pm.PackageManager
-import com.google.firebase.messaging.FirebaseMessaging
 import android.os.Bundle
 import android.os.Build
 import android.content.Intent
@@ -166,6 +165,8 @@ class MainActivity : FragmentActivity() {
                 accessToken = authState.accessToken.orEmpty(),
                 userId = authState.userId.orEmpty(),
                 onSignOut = {
+                    stopService(Intent(this@MainActivity, NighthexNtfyService::class.java))
+                    SessionStore.clearNtfyTopic(this@MainActivity)
                     SessionStore.clear(this@MainActivity)
                     authViewModel.signOut(deviceId)
                 }
@@ -315,15 +316,22 @@ private fun MessagingShell(
             if (!notificationGranted && !notificationPrefs.getBoolean("notification_permission_asked", false)) {
                 notificationPrefs.edit().putBoolean("notification_permission_asked", true).apply()
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                if (task.isSuccessful) {
-                    val currentFcmToken = task.result
-                    scope.launch(Dispatchers.IO) {
-                        MessagingRepository.registerPushToken(accessToken, deviceId, currentFcmToken)
-                    }
+            } else if (notificationGranted) {
+                val topicResult = withContext(Dispatchers.IO) {
+                    MessagingRepository.getNtfyTopic(accessToken, deviceId)
+                }
+                topicResult.value?.let { topic ->
+                    SessionStore.saveNtfyTopic(context, topic)
+                    val serviceIntent = Intent(context, NighthexNtfyService::class.java)
+                        .putExtra(NighthexNtfyService.EXTRA_TOPIC, topic)
+                    ContextCompat.startForegroundService(context, serviceIntent)
                 }
             }
+        }
+    }
+    LaunchedEffect(accessToken) {
+        if (accessToken.isBlank()) {
+            context.stopService(Intent(context, NighthexNtfyService::class.java))
         }
     }
     var selectedTab by remember { mutableIntStateOf(0) }
