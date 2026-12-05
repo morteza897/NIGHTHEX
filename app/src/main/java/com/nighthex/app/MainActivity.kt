@@ -1,6 +1,10 @@
 package com.nighthex.app
 
 import android.os.Bundle
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,10 +63,12 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
     else -> if (fa) "پیش‌فرض" else "Default"
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
+        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", false))
+        var appLocked by mutableStateOf(appLockEnabled)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         val deviceId = androidId?.takeIf { it.isNotBlank() }?.let {
             UUID.nameUUIDFromBytes(("NIGHTHEX:" + it).toByteArray()).toString()
@@ -102,6 +108,14 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 selectedTheme = selectedTheme,
+                appLockEnabled = appLockEnabled,
+                appLocked = appLocked && authState.authenticated,
+                onAppLockChange = { enabled ->
+                    appLockEnabled = enabled
+                    prefs.edit().putBoolean("app_lock_enabled", enabled).apply()
+                    appLocked = enabled
+                },
+                onAppUnlocked = { appLocked = false },
                 onThemeChange = {
                     selectedTheme = it
                     prefs.edit().putString("theme", it).apply()
@@ -129,6 +143,10 @@ fun NighthexApp(
     language: String,
     onLanguageChange: (String) -> Unit,
     selectedTheme: String,
+    appLockEnabled: Boolean,
+    appLocked: Boolean,
+    onAppLockChange: (Boolean) -> Unit,
+    onAppUnlocked: () -> Unit,
     onThemeChange: (String) -> Unit,
     isAuthenticated: Boolean,
     isAdmin: Boolean,
@@ -183,11 +201,15 @@ fun NighthexApp(
                     deviceId = deviceId,
                     language = language
                 )
+            } else if (appLocked) {
+                AppLockScreen(fa = fa, palette = palette, onUnlocked = onAppUnlocked)
             } else {
                 MessagingShell(
                     fa = fa,
                     palette = palette,
                     selectedTheme = selectedTheme,
+                    appLockEnabled = appLockEnabled,
+                    onAppLockChange = onAppLockChange,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
@@ -215,6 +237,8 @@ private fun MessagingShell(
     fa: Boolean,
     palette: NightTheme,
     selectedTheme: String,
+    appLockEnabled: Boolean,
+    onAppLockChange: (Boolean) -> Unit,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -841,6 +865,8 @@ private fun SettingsScreen(
     fa: Boolean,
     palette: NightTheme,
     selectedTheme: String,
+    appLockEnabled: Boolean,
+    onAppLockChange: (Boolean) -> Unit,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
