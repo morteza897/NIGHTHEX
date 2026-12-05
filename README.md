@@ -15,7 +15,7 @@ Private Android messaging app for the NIGHTHEX member community.
 - Daily Tehran-time cleanup of chat content and chat media, with scheduled retries.
 - App lock, encrypted refresh-token storage using Android Keystore, two-device account limit, and device-session revocation.
 - Unread-count tracking and message refresh polling.
-- Android ntfy notification streaming, per-device random topics, a secured Supabase dispatch Edge Function, and an insert trigger for the NIGHTHEX channel are integrated. Notifications intentionally contain only a generic new-message alert, never message text or sender identity.
+- Android ntfy notification streaming uses one cryptographically random shared room topic for active NIGHTHEX members, a secured Supabase dispatch Edge Function, and an insert trigger for the NIGHTHEX channel. Notifications intentionally contain only a generic new-message alert, never message text or sender identity.
 
 ## Backend
 
