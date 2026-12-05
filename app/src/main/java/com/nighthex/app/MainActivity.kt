@@ -328,6 +328,7 @@ private fun MessagingShell(
                 )
             }
             HorizontalDivider(color = palette.border)
+            NightlyCleanupBanner(fa = fa, palette = palette)
             when {
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
@@ -375,6 +376,81 @@ private fun MessagingShell(
                     isAdmin = isAdmin
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NightlyCleanupBanner(
+    fa: Boolean,
+    palette: NightTheme
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+
+    val tehranZone = remember { java.time.ZoneId.of("Asia/Tehran") }
+    val nextMidnightMillis = remember(nowMillis) {
+        java.time.Instant.ofEpochMilli(nowMillis)
+            .atZone(tehranZone)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(tehranZone)
+            .toInstant()
+            .toEpochMilli()
+    }
+    val remainingMillis = nextMidnightMillis - nowMillis
+    if (remainingMillis !in 1L..900_000L) return
+
+    val totalSeconds = (remainingMillis + 999L) / 1000L
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    val countdown = "%02d:%02d".format(minutes, seconds)
+    val urgent = remainingMillis <= 300_000L
+    val bannerColor = if (urgent) Color(0xFF4A171D) else Color(0xFF3A2B16)
+    val accentColor = if (urgent) Color(0xFFFF777F) else Color(0xFFFFC56E)
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = bannerColor),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (fa) "پاک‌سازی پیام‌ها در" else "Messages clear in",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    countdown,
+                    color = accentColor,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (fa) {
+                    "با پایان شمارش معکوس، پیام‌ها و تصاویر امروز پاک می‌شوند. اگر چیزی لازم دارید، از آن عکس بگیرید، کپی کنید یا در دانلودها ذخیره کنید."
+                } else {
+                    "When the countdown ends, today's messages and images will be deleted. Take a screenshot, copy, or save anything you want to keep."
+                },
+                color = Color(0xFFF4E9D8),
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
         }
     }
 }
