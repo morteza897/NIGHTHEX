@@ -1068,6 +1068,7 @@ private fun SettingsScreen(
     var profileStatus by remember { mutableStateOf("") }
     var moderationUsername by remember { mutableStateOf("") }
     var moderationReason by remember { mutableStateOf("") }
+    var adminDisplayName by remember { mutableStateOf("") }
     var moderationStatus by remember { mutableStateOf("") }
     var moderationLoading by remember { mutableStateOf(false) }
     var profileUsername by remember { mutableStateOf("") }
@@ -1209,11 +1210,46 @@ private fun SettingsScreen(
                     label = { Text(if (fa) "شناسه کاربری عضو" else "Member username") }
                 )
                 OutlinedTextField(
+                    value = adminDisplayName,
+                    onValueChange = { adminDisplayName = it.take(48) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(if (fa) "نامی که مدیر برای عضو تعیین می‌کند" else "Display name assigned by owner") }
+                )
+                OutlinedButton(
+                    enabled = !moderationLoading && moderationUsername.isNotBlank() && adminDisplayName.isNotBlank(),
+                    onClick = { scope.launch {
+                        moderationLoading = true
+                        val saved = withContext(Dispatchers.IO) {
+                            UserProfileRepository.adminSetMemberDisplayName(accessToken, moderationUsername, adminDisplayName)
+                        }
+                        moderationStatus = if (saved) {
+                            if (fa) "نام نمایشی عضو تغییر کرد." else "Member display name updated."
+                        } else if (fa) "تغییر نام انجام نشد؛ شناسه را بررسی کن." else "Could not update the name; check the username."
+                        moderationLoading = false
+                    } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (fa) "ثبت نام برای عضو" else "Set member name") }
+                OutlinedTextField(
                     value = moderationReason,
                     onValueChange = { moderationReason = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "دلیل مسدودسازی (اختیاری)" else "Reason (optional)") }
+                    label = { Text(if (fa) "دلیل اخراج (اختیاری)" else "Kick reason (optional)") }
                 )
+                OutlinedButton(
+                    enabled = !moderationLoading && moderationUsername.isNotBlank(),
+                    onClick = { scope.launch {
+                        moderationLoading = true
+                        val kicked = withContext(Dispatchers.IO) {
+                            UserProfileRepository.adminKickMember(accessToken, moderationUsername, moderationReason)
+                        }
+                        moderationStatus = if (kicked) {
+                            if (fa) "عضو از کانال NIGHTHEX اخراج شد." else "Member removed from NIGHTHEX."
+                        } else if (fa) "اخراج انجام نشد؛ شناسه را بررسی کن." else "Could not remove member; check the username."
+                        moderationLoading = false
+                    } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (fa) "اخراج از کانال NIGHTHEX" else "Remove from NIGHTHEX") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !moderationLoading && moderationUsername.isNotBlank(),
