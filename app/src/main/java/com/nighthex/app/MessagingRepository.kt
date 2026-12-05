@@ -27,6 +27,8 @@ data class ChatMessage(
 
 data class AccountAccess(val isBlocked: Boolean, val blockReason: String?, val isAdmin: Boolean)
 
+data class DeviceSession(val deviceId: String, val createdAt: String, val lastSeenAt: String)
+
 data class AdminMember(
     val userId: String, val username: String, val displayName: String,
     val joinedAt: String, val isBlocked: Boolean, val blockReason: String?,
@@ -102,6 +104,31 @@ object MessagingRepository {
             JSONObject().put("p_device_id", deviceId))
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
+    }
+
+    fun loadMyDeviceSessions(token: String): RepositoryResult<List<DeviceSession>> {
+        val result = request("rpc/get_my_device_sessions", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { index ->
+                val row = rows.getJSONObject(index)
+                DeviceSession(
+                    deviceId = row.optString("device_id"),
+                    createdAt = row.optString("created_at"),
+                    lastSeenAt = row.optString("last_seen_at")
+                )
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Device list could not be read.")
+        }
+    }
+
+    fun revokeMyDeviceSession(token: String, deviceId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/revoke_my_device_session", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
     }
 
     fun loadAccountAccess(token: String): RepositoryResult<AccountAccess> {
