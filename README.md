@@ -15,7 +15,7 @@ Private Android messaging app for the NIGHTHEX member community.
 - Daily Tehran-time cleanup of chat content and chat media, with scheduled retries.
 - App lock, encrypted refresh-token storage using Android Keystore, two-device account limit, and device-session revocation.
 - Unread-count tracking and message refresh polling.
-- FCM Android client integration and per-device push-token registration are present. Actual server-side FCM dispatch is not yet active; it requires a Firebase service-account credential and a secured Supabase dispatch function/trigger.
+- FCM Android client integration, per-device push-token registration, a secured Supabase dispatch Edge Function, and an insert trigger for the NIGHTHEX channel are deployed. Actual delivery remains inactive until the Firebase service-account JSON is added as the Edge Function secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
 ## Backend
 
