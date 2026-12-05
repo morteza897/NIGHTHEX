@@ -116,8 +116,15 @@ object CloudStorageRepository {
         if (token.isBlank()) return CloudStorageResult(error = "Sign in to view cloud quota.")
         var connection: HttpURLConnection? = null
         return try {
-            connection = open("rpc/get_my_cloud_quota", token, "POST")
+            connection = URL("${SupabaseConfig.URL}/rest/v1/rpc/get_my_cloud_quota")
+                .openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
             connection.doOutput = true
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
