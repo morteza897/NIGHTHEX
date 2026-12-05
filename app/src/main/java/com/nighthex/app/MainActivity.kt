@@ -352,6 +352,7 @@ private fun MessagingShell(
                     palette = palette,
                     accessToken = accessToken,
                     userId = userId,
+                    isAdmin = isAdmin,
                     onBack = { openedEntry = null }
                 )
                 selectedTab == 0 -> InboxScreen(
@@ -727,6 +728,7 @@ private fun ConversationScreen(
     palette: NightTheme,
     accessToken: String,
     userId: String,
+    isAdmin: Boolean,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -767,7 +769,7 @@ private fun ConversationScreen(
                 Text(message.body, color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         .background(palette.surface, RoundedCornerShape(12.dp))
-                        .clickable(enabled = message.senderId == userId) {
+                        .clickable(enabled = message.senderId == userId || (isAdmin && entry.type == "main")) {
                             selectedMessage = message
                             editDraft = message.body
                         }.padding(13.dp))
@@ -812,7 +814,7 @@ private fun ConversationScreen(
     selectedMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
-            title = { Text(if (fa) "مدیریت پیام خودت" else "Manage your message") },
+            title = { Text(if (message.senderId == userId) { if (fa) "مدیریت پیام خودت" else "Manage your message" } else { if (fa) "مدیریت پیام عضو" else "Moderate member message" }) },
             text = {
                 OutlinedTextField(
                     value = editDraft,
@@ -822,30 +824,36 @@ private fun ConversationScreen(
                 )
             },
             confirmButton = {
-                TextButton(
-                    enabled = !actionLoading && editDraft.trim().isNotEmpty(),
-                    onClick = {
-                        actionLoading = true
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                MessagingRepository.editMessage(accessToken, entry.type, message.id, editDraft)
-                            }
-                            if (result.isSuccess) {
-                                val refreshed = withContext(Dispatchers.IO) {
-                                    when (entry.type) {
-                                        "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
-                                        "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
-                                        else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
-                                    }
+                if (message.senderId == userId) {
+                    TextButton(
+                        enabled = !actionLoading && editDraft.trim().isNotEmpty(),
+                        onClick = {
+                            actionLoading = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    MessagingRepository.editMessage(accessToken, entry.type, message.id, editDraft)
                                 }
-                                refreshed.value?.let { rows.clear(); rows.addAll(it) }
-                                selectedMessage = null
-                                status = ""
-                            } else status = result.error.orEmpty()
-                            actionLoading = false
+                                if (result.isSuccess) {
+                                    val refreshed = withContext(Dispatchers.IO) {
+                                        when (entry.type) {
+                                            "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                                            "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                                            else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                                        }
+                                    }
+                                    refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                                    selectedMessage = null
+                                    status = ""
+                                } else status = result.error.orEmpty()
+                                actionLoading = false
+                            }
                         }
+                    ) { Text(if (actionLoading) "…" else if (fa) "ذخیره" else "Save") }
+                } else {
+                    TextButton(onClick = { selectedMessage = null }) {
+                        Text(if (fa) "بستن" else "Close")
                     }
-                ) { Text(if (actionLoading) "…" else if (fa) "ذخیره" else "Save") }
+                }
             },
             dismissButton = {
                 Row {
@@ -855,7 +863,13 @@ private fun ConversationScreen(
                             actionLoading = true
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
+                                    if (message.senderId == userId) {
                                     MessagingRepository.deleteMessage(accessToken, entry.type, message.id)
+                                } else if (isAdmin && entry.type == "main") {
+                                    MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
+                                } else {
+                                    RepositoryResult(error = "Not authorized to delete this message.")
+                                }
                                 }
                                 if (result.isSuccess) {
                                     rows.removeAll { it.id == message.id }
@@ -865,7 +879,7 @@ private fun ConversationScreen(
                                 actionLoading = false
                             }
                         }
-                    ) { Text(if (fa) "حذف" else "Delete", color = Color(0xFFFF7777)) }
+                    ) { Text(if (message.senderId == userId) { if (fa) "حذف" else "Delete" } else { if (fa) "حذف پیام عضو" else "Delete member message" }, color = Color(0xFFFF7777)) }
                     TextButton(onClick = { selectedMessage = null }, enabled = !actionLoading) {
                         Text(if (fa) "لغو" else "Cancel")
                     }
