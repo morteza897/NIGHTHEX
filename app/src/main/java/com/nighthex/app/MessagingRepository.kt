@@ -534,12 +534,17 @@ object MessagingRepository {
         }
     }
 
-    fun registerPushToken(token: String, deviceId: String, fcmToken: String): RepositoryResult<Boolean> {
-        if (fcmToken.length !in 20..4096) return RepositoryResult(error = "Invalid push token.")
-        val result = request("rpc/register_nighthex_push_token", token, "POST",
-            JSONObject().put("p_device_id", deviceId).put("p_fcm_token", fcmToken))
+    fun getNtfyTopic(token: String, deviceId: String): RepositoryResult<String> {
+        val result = request("rpc/get_or_create_nighthex_ntfy_topic", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
         val raw = result.value ?: return RepositoryResult(error = result.error)
-        return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
+        return try {
+            val topic = org.json.JSONTokener(raw).nextValue()?.toString()?.trim('"').orEmpty()
+            if (topic.matches(Regex("nhx_[a-f0-9]{64}"))) RepositoryResult(value = topic)
+            else RepositoryResult(error = "Notification channel response is invalid.")
+        } catch (_: Exception) {
+            RepositoryResult(error = "Notification channel response could not be read.")
+        }
     }
 
     fun unregisterPushToken(token: String, deviceId: String): RepositoryResult<Boolean> {
