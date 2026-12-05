@@ -1,6 +1,7 @@
 package com.nighthex.app
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -744,7 +745,7 @@ private fun ConversationScreen(
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
     var attachmentBusy by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedAttachment = uri }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> selectedAttachment = uri }
     LaunchedEffect(entry.id, accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) {
@@ -773,32 +774,95 @@ private fun ConversationScreen(
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(rows, key = { it.id }) { message ->
-                Text(message.body, color = Color.White, fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .background(palette.surface, RoundedCornerShape(12.dp))
-                        .clickable(enabled = message.senderId == userId || (isAdmin && entry.type == "main")) {
-                            selectedMessage = message
-                            editDraft = message.body
-                        }.padding(13.dp))
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .background(palette.surface, RoundedCornerShape(12.dp))
+                    .clickable(enabled = message.senderId == userId || (isAdmin && entry.type == "main")) {
+                        selectedMessage = message
+                        editDraft = message.body
+                    }.padding(13.dp)) {
+                    if (message.body.isNotBlank()) Text(message.body, color = Color.White, fontSize = 13.sp)
+                    val attachmentPath = message.attachmentPath
+                    if (!attachmentPath.isNullOrBlank()) {
+                        val mime = message.attachmentMime.orEmpty()
+                        if (mime.startsWith("image/")) {
+                            val imageRequest = ImageRequest.Builder(context)
+                                .data(MessagingRepository.authenticatedAttachmentUrl(attachmentPath))
+                                .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                .addHeader("Authorization", "Bearer $accessToken")
+                                .crossfade(true).build()
+                            AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(top = 8.dp))
+                        } else {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val signed = withContext(Dispatchers.IO) {
+                                        MessagingRepository.createChatAttachmentSignedUrl(accessToken, attachmentPath)
+                                    }
+                                    signed.value?.let { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(Uri.parse(url), mime.ifBlank { "*/*" })
+                                            })
+                                        }.onFailure { status = if (fa) "برنامه‌ای برای بازکردن این فایل پیدا نشد." else "No app can open this file." }
+                                    } ?: run { status = signed.error.orEmpty() }
+                                }
+                            }) {
+                                Text("↗  ${message.attachmentName ?: if (fa) "پیوست" else "Attachment"}",
+                                    color = palette.accent, maxLines = 2)
+                            }
+                        }
+                    }
+                }
             }
         }
         if (status.isNotBlank()) Text(
             if (fa) "پیام‌ها بارگذاری نشدند؛ بررسی کن مهاجرت ۰۰۰۲ و ۰۰۰۴ اجرا شده باشد." else "Messages could not load; confirm migrations 0002 and 0004 are applied.",
             color = palette.muted, fontSize = 10.sp
         )
+        if (selectedAttachment != null) {
+            Text(if (fa) "پیوست انتخاب شده؛ با ارسال بارگذاری می‌شود." else "Attachment selected; it will upload when sent.",
+                color = palette.accent, fontSize = 11.sp)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { imagePicker.launch(arrayOf("*/*")) }) {
+                Text("＋", color = palette.accent, fontSize = 23.sp)
+            }
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
                 modifier = Modifier.weight(1f), singleLine = true,
                 placeholder = { Text(if (fa) "پیام بنویس..." else "Write a message...") })
             Spacer(Modifier.width(7.dp))
-            Button(onClick = {
+            Button(enabled = !attachmentBusy, onClick = {
                 val text = draft.trim()
-                if (text.isNotEmpty()) scope.launch {
-                    val sent = withContext(Dispatchers.IO) {
+                val uri = selectedAttachment
+                if (text.isNotEmpty() || uri != null) scope.launch {
+                    attachmentBusy = true
+                    val details = if (uri != null) withContext(Dispatchers.IO) {
+                        runCatching {
+                            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
+                                null, null, null)?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else "attachment.bin"
+                            } ?: "attachment.bin"
+                            val length = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                            Triple(mime, name, length)
+                        }
+                    } else null
+                    val uploaded = if (uri != null && details?.isSuccess == true) withContext(Dispatchers.IO) {
+                        val (mime, name, length) = details.getOrThrow()
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("فایل قابل خواندن نیست.")
+                        MessagingRepository.uploadChatAttachment(accessToken, userId, input, length, mime, name)
+                    } else null
+                    val sent = if (uri != null && uploaded?.isSuccess != true) {
+                        RepositoryResult<Boolean>(error = uploaded?.error ?: details?.exceptionOrNull()?.message ?: "Upload failed.")
+                    } else withContext(Dispatchers.IO) {
+                        val path = uploaded?.value
+                        val mime = details?.getOrNull()?.first
+                        val name = details?.getOrNull()?.second
                         when (entry.type) {
-                            "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text)
-                            "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text)
-                            else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text)
+                            "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text, path, mime, name)
+                            "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text, path, mime, name)
+                            else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text, path, mime, name)
                         }
                     }
                     if (sent.isSuccess) {
@@ -810,11 +874,12 @@ private fun ConversationScreen(
                             }
                         }
                         refreshed.value?.let { rows.clear(); rows.addAll(it) }
-                        draft = ""; status = ""
+                        draft = ""; selectedAttachment = null; status = ""
                     } else status = sent.error.orEmpty()
+                    attachmentBusy = false
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
-                Text(if (fa) "ارسال" else "Send")
+                Text(if (attachmentBusy) "…" else if (fa) "ارسال" else "Send")
             }
         }
     }
