@@ -7,7 +7,7 @@
 - The UI displays the red floating countdown during the final 15 minutes.
 - Database cleanup deletes rows with `created_at` earlier than the current Tehran midnight from `public.messages` and `public.channel_posts`.
 - If a scheduled run is delayed, content created after the new Tehran midnight is retained.
-- The encrypted local Saved Messages list is cleared on the first app check after the Tehran date changes; the app checks every 15 seconds while the messaging shell is active and checks again after it is reopened.
+- The local Saved Messages list is cleared on the first app check after the Tehran date changes; the app checks every 15 seconds while the messaging shell is active and checks again after it is reopened.
 - Local Downloads and screenshots are not deleted.
 
 ## Server media cleanup
@@ -22,10 +22,11 @@
 
 ## Verification and remaining integration
 
-- The cron job is active.
-- The Edge Function is deployed and an authenticated end-to-end dispatch returned HTTP 200. The test bucket was empty, so the verified deletion count was zero.
-- The database messaging tables `public.messages` and `public.channel_posts` do not yet exist in the live project because the core messaging migrations have not been deployed. The database cleanup function safely no-ops until those tables are installed.
-- The Android chat attachment picker/uploader is not yet wired to `nighthex-chat-media`; until it is, the bucket has no app-originated chat uploads to purge.
-- These two integration dependencies must be completed before claiming that live chat messages and chat photos are being deleted in production.
+- Core messaging migrations 0001–0007 and 0009–0015 have now been applied to the live Supabase project. The message, channel, membership, profile, account-access, and device-session tables exist with RLS enabled.
+- The single shared `NIGHTHEX` channel is the only channel available to normal members. New accounts are automatically added to it; ordinary channel creation, invitations, direct chats, and group chats are disabled by the product-scope migration.
+- The database cleanup function now finds `public.messages` and `public.channel_posts` and deletes rows older than the current Tehran midnight. A manual end-to-end cleanup dispatch after the latest security update returned HTTP 200; the project had no old messages or media to delete during the test.
+- The dedicated `nighthex-chat-media` bucket and Edge Function are deployed. The function uses the service-role key internally and the cleanup token verification RPC is no longer callable by anon/authenticated clients.
+- The Android chat attachment picker/uploader is not yet wired to `nighthex-chat-media`, so real app-uploaded chat photos are not yet being stored or deleted by the nightly job.
+- There are currently no registered member accounts in the project, so authenticated multi-account send/receive, membership, and owner workflows still require real-device verification before release.
 
 The cleanup is destructive by design. Users may copy, screenshot, or save content locally before midnight. The app does not automatically download or delete files from the user's Downloads folder.
