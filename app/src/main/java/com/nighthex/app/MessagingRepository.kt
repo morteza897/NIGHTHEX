@@ -534,6 +534,21 @@ object MessagingRepository {
         }
     }
 
+    fun registerPushToken(token: String, deviceId: String, fcmToken: String): RepositoryResult<Boolean> {
+        if (fcmToken.length !in 20..4096) return RepositoryResult(error = "Invalid push token.")
+        val result = request("rpc/register_nighthex_push_token", token, "POST",
+            JSONObject().put("p_device_id", deviceId).put("p_fcm_token", fcmToken))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
+    }
+
+    fun unregisterPushToken(token: String, deviceId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/unregister_nighthex_push_token", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun loadNighthexUnreadCount(token: String): RepositoryResult<Int> {
         val result = request("rpc/get_nighthex_unread_count", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
