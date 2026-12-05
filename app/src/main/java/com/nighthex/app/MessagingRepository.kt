@@ -92,9 +92,9 @@ object MessagingRepository {
         }
     }
 
-    fun registerCurrentDevice(token: String, deviceId: String): RepositoryResult<Boolean> {
+    fun registerCurrentDevice(token: String, deviceId: String, reauth: Boolean = false): RepositoryResult<Boolean> {
         val result = request("rpc/register_my_device", token, "POST",
-            JSONObject().put("p_device_id", deviceId))
+            JSONObject().put("p_device_id", deviceId).put("p_reauth", reauth))
         val raw = result.value ?: return RepositoryResult(error = result.error)
         return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
     }
