@@ -146,7 +146,8 @@ for each row execute function private.enforce_nighthex_member_limit();
 
 create or replace function private.can_upload_to_cloud(
     p_user_id uuid,
-    p_new_size bigint
+    p_new_size bigint,
+    p_exclude_object_id uuid
 )
 returns boolean
 language plpgsql
@@ -177,11 +178,13 @@ begin
     into v_user_used
     from storage.objects o
     where o.bucket_id = 'nighthex-user-files'
-      and (storage.foldername(o.name))[1] = p_user_id::text;
+      and (storage.foldername(o.name))[1] = p_user_id::text
+      and o.id is distinct from p_exclude_object_id;
 
     select coalesce(sum(coalesce(nullif(o.metadata->>'size', '')::bigint, 0)), 0)
     into v_global_used
-    from storage.objects o;
+    from storage.objects o
+    where o.id is distinct from p_exclude_object_id;
 
     select coalesce(sum(capacity_bytes), 0)
     into v_active_capacity
@@ -194,8 +197,8 @@ begin
 end;
 $$;
 
-revoke all on function private.can_upload_to_cloud(uuid, bigint) from public, anon;
-grant execute on function private.can_upload_to_cloud(uuid, bigint) to authenticated;
+revoke all on function private.can_upload_to_cloud(uuid, bigint, uuid) from public, anon;
+grant execute on function private.can_upload_to_cloud(uuid, bigint, uuid) to authenticated;
 
 drop policy if exists "Members upload their own NIGHTHEX files" on storage.objects;
 create policy "Members upload their own NIGHTHEX files"
@@ -205,7 +208,25 @@ with check (
     and (storage.foldername(name))[1] = (select auth.uid())::text
     and private.can_upload_to_cloud(
         (select auth.uid()),
-        coalesce(nullif(metadata->>'size', '')::bigint, 0)
+        coalesce(nullif(metadata->>'size', '')::bigint, 0),
+        id
+    )
+);
+
+drop policy if exists "Members update their own NIGHTHEX files" on storage.objects;
+create policy "Members update their own NIGHTHEX files"
+on storage.objects for update to authenticated
+using (
+    bucket_id = 'nighthex-user-files'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+)
+with check (
+    bucket_id = 'nighthex-user-files'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and private.can_upload_to_cloud(
+        (select auth.uid()),
+        coalesce(nullif(metadata->>'size', '')::bigint, 0),
+        id
     )
 );
 
