@@ -564,7 +564,7 @@ private fun InboxScreen(
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(
             if (fa) "پیام‌ها" else "Messages",
-            if (fa) "گفت‌وگوها و کانال‌های تو در یک فهرست" else "Your chats and channels in one list",
+            if (fa) "اتاق مشترک و پیام‌های شخصی تو" else "Shared room and your personal notes",
             palette
         )
         InboxRow(
@@ -586,7 +586,7 @@ private fun InboxScreen(
         ) {
             item {
                 Text(
-                    if (fa) "همه پیام‌ها" else "All messages",
+                    if (fa) "گفت‌وگوهای دیگر" else "Other conversations",
                     color = palette.muted,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
@@ -753,7 +753,7 @@ private fun ConversationScreen(
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        ScreenTitle(entry.title, if (fa) "گفت‌وگوی مستقل" else "Conversation", palette)
+        ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(rows, key = { it.id }) { message ->
                 Text(message.body, color = Color.White, fontSize = 13.sp,
