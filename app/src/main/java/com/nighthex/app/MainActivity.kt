@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.UUID
 
 private data class NightTheme(
     val background: Color,
@@ -61,11 +62,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
+        val deviceId = prefs.getString("device_id", null)
+            ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
         setContent {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.state.collectAsState()
             LaunchedEffect(Unit) {
-                SessionStore.read(this@MainActivity)?.let(authViewModel::restoreSession)
+                SessionStore.read(this@MainActivity)?.let { authViewModel.restoreSession(it, deviceId) }
             }
             LaunchedEffect(authState.authenticated, authState.refreshToken) {
                 if (authState.authenticated) authState.refreshToken?.let {
@@ -105,11 +108,12 @@ class MainActivity : ComponentActivity() {
                 blockReason = authState.blockReason,
                 onAuthenticated = {},
                 authViewModel = authViewModel,
+                deviceId = deviceId,
                 accessToken = authState.accessToken.orEmpty(),
                 userId = authState.userId.orEmpty(),
                 onSignOut = {
                     SessionStore.clear(this@MainActivity)
-                    authViewModel.signOut()
+                    authViewModel.signOut(deviceId)
                 }
             )
         }
@@ -128,6 +132,7 @@ fun NighthexApp(
     blockReason: String?,
     onAuthenticated: () -> Unit,
     authViewModel: AuthViewModel,
+    deviceId: String,
     accessToken: String,
     userId: String,
     onSignOut: () -> Unit
@@ -171,6 +176,7 @@ fun NighthexApp(
                 AuthScreen(
                     onAuthenticated = onAuthenticated,
                     authViewModel = authViewModel,
+                    deviceId = deviceId,
                     language = language
                 )
             } else {
