@@ -815,10 +815,7 @@ private fun ConversationScreen(
                 }
             }
         }
-        if (status.isNotBlank()) Text(
-            if (fa) "پیام‌ها بارگذاری نشدند؛ بررسی کن مهاجرت ۰۰۰۲ و ۰۰۰۴ اجرا شده باشد." else "Messages could not load; confirm migrations 0002 and 0004 are applied.",
-            color = palette.muted, fontSize = 10.sp
-        )
+        if (status.isNotBlank()) Text(status, color = palette.muted, fontSize = 10.sp)
         if (selectedAttachment != null) {
             Text(if (fa) "پیوست انتخاب شده؛ با ارسال بارگذاری می‌شود." else "Attachment selected; it will upload when sent.",
                 color = palette.accent, fontSize = 11.sp)
@@ -836,6 +833,7 @@ private fun ConversationScreen(
                 val uri = selectedAttachment
                 if (text.isNotEmpty() || uri != null) scope.launch {
                     attachmentBusy = true
+                    try {
                     val details = if (uri != null) withContext(Dispatchers.IO) {
                         runCatching {
                             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -876,7 +874,11 @@ private fun ConversationScreen(
                         refreshed.value?.let { rows.clear(); rows.addAll(it) }
                         draft = ""; selectedAttachment = null; status = ""
                     } else status = sent.error.orEmpty()
-                    attachmentBusy = false
+                    } catch (e: Exception) {
+                        status = e.message ?: if (fa) "ارسال پیوست ناموفق بود." else "Attachment send failed."
+                    } finally {
+                        attachmentBusy = false
+                    }
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
                 Text(if (attachmentBusy) "…" else if (fa) "ارسال" else "Send")
