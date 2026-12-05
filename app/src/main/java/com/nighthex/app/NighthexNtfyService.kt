@@ -1,0 +1,159 @@
+package com.nighthex.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+class NighthexNtfyService : Service() {
+    companion object {
+        const val EXTRA_TOPIC = "ntfy_topic"
+        private const val SERVICE_NOTIFICATION_ID = 9101
+        private const val MESSAGE_CHANNEL_ID = "nighthex_messages"
+        private const val SERVICE_CHANNEL_ID = "nighthex_connection"
+    }
+
+    @Volatile private var running = false
+    @Volatile private var activeCall: okhttp3.Call? = null
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannels()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val topic = intent?.getStringExtra(EXTRA_TOPIC) ?: SessionStore.readNtfyTopic(this)
+        if (topic == null || !topic.matches(Regex("nhx_[a-f0-9]{64}"))) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val notification = serviceNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                SERVICE_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            )
+        } else {
+            startForeground(SERVICE_NOTIFICATION_ID, notification)
+        }
+
+        if (!running) {
+            running = true
+            thread(name = "NIGHTHEX-ntfy-stream") { listen(topic) }
+        }
+        return START_STICKY
+    }
+
+    private fun listen(topic: String) {
+        val prefs = getSharedPreferences("nighthex_ntfy", MODE_PRIVATE)
+        var since = prefs.getLong("last_event_time", 0L).takeIf { it > 0L }?.toString() ?: "now"
+
+        while (running) {
+            try {
+                val request = Request.Builder()
+                    .url("https://ntfy.sh/$topic/json?since=$since")
+                    .header("Accept", "application/json")
+                    .build()
+                val call = client.newCall(request)
+                activeCall = call
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw IllegalStateException("ntfy HTTP ${response.code}")
+                    val source = response.body?.source() ?: throw IllegalStateException("Empty ntfy stream")
+                    while (running && !source.exhausted()) {
+                        val line = source.readUtf8Line() ?: break
+                        if (line.isBlank()) continue
+                        val event = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                        if (event.optString("event") != "message") continue
+                        val eventTime = event.optLong("time", 0L)
+                        if (eventTime > 0L) {
+                            prefs.edit().putLong("last_event_time", eventTime).apply()
+                            since = eventTime.toString()
+                        }
+                        showMessageNotification(event.optString("id", eventTime.toString()))
+                    }
+                }
+            } catch (_: Exception) {
+                if (running) {
+                    try { Thread.sleep(5000L) } catch (_: InterruptedException) { }
+                }
+            } finally {
+                activeCall = null
+            }
+        }
+    }
+
+    private fun showMessageNotification(id: String) {
+        val openApp = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            this, 0, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, MESSAGE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle("NIGHTHEX")
+            .setContentText("پیام جدید در کانال NIGHTHEX")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(this).notify(id.hashCode(), notification)
+        }
+    }
+
+    private fun serviceNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("NIGHTHEX")
+            .setContentText("اتصال اعلان‌ها فعال است")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .build()
+    }
+
+    private fun createChannels() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(MESSAGE_CHANNEL_ID, "پیام‌های NIGHTHEX", NotificationManager.IMPORTANCE_HIGH)
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(SERVICE_CHANNEL_ID, "اتصال اعلان NIGHTHEX", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        running = false
+        activeCall?.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
