@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 fun AuthScreen(
     onAuthenticated: () -> Unit,
     authViewModel: AuthViewModel,
+    deviceId: String,
     language: String
 ) {
     var email by remember { mutableStateOf("") }
@@ -74,8 +75,8 @@ fun AuthScreen(
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
-                if (isRegister) authViewModel.register(email, password)
-                else authViewModel.login(email, password)
+                if (isRegister) authViewModel.register(email, password, deviceId)
+                else authViewModel.login(email, password, deviceId)
             },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
