@@ -57,3 +57,15 @@ Current work includes authentication and session foundations, profile/language f
 - The active Supabase Free provider is recorded with its current 1 GiB shared project allowance. Cloudflare R2, Backblaze B2, and Amazon S3 are disabled provider slots only; no external account, bucket, credentials, or paid service has been connected.
 - The 10 GiB per-user figure is an allocation target, not currently available physical capacity. Uploads remain bounded by the combined capacity of enabled providers; with only Supabase Free enabled, that is 1 GiB shared.
 - Actual multi-provider routing, credential storage, failover/replication policy, provider billing review, and physical upload/download verification remain release gates. Never count a disabled provider's capacity.
+
+
+## December 5, 2026 execution update
+
+- Migrations 0026–0030 are applied to the live Supabase project: owner-only member directory, single-owner uniqueness, exact owner-email guard, main-channel moderation RPC, and the correction to use the actual `edited_at` column when deleting posts.
+- Migration 0031 briefly introduced automatic owner appointment at signup, but migration 0032 immediately removed that trigger. This is intentional: auto-appointing an unverified email could allow someone else to pre-register the owner's email and choose the initial password. The owner account must be created privately in Supabase Auth and then inserted into `public.app_admins`.
+- The administration RPCs require both the exact owner email `sfmorteza690@gmail.com` in the verified JWT and a matching `app_admins` row. A database uniqueness index allows only one administrator. Test calls confirmed an ordinary authenticated identity and an unappointed identity using the owner email cannot list members or delete channel posts.
+- The Settings command center lists members and provides app block/unblock and channel removal. The owner can also select another member's post inside the NIGHTHEX main channel and delete it through a separately authorized server RPC. Editing another member's post remains forbidden.
+- Live project currently has zero Auth users, zero member profiles, and no administrator row. This is why owner provisioning and real multi-account/device tests cannot yet be completed.
+- The private `nighthex-chat-media` bucket and daily cleanup Edge Function/cron jobs are active. However, the current Android conversation screen still sends text messages only; end-to-end photo/video attachment upload and display in chat, and physical-device media tests, remain unfinished. The separate personal cloud-file feature must not be described as chat-media integration.
+- Security advisor review found intentional warnings for authenticated callers of security-definer RPCs. The administrative RPCs perform owner-email plus app_admins checks internally; the helper membership/device RPCs remain an item for final least-privilege review. RLS-enabled tables with no direct policies are intentionally inaccessible to clients.
+- Latest automated Android compile/test run must be checked against the current main commit before claiming this UI change passes CI.
