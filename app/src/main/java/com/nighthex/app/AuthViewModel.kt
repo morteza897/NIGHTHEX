@@ -99,7 +99,7 @@ class AuthViewModel : ViewModel() {
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
-                        ?: "This account is already active on two devices. Sign out from one device first.")
+                        ?: "This device is no longer authorized or the account has reached its two-device limit. Sign in again after freeing a slot.")
                     return@launch
                 }
                 val access = withContext(Dispatchers.IO) {
