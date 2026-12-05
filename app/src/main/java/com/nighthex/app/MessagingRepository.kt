@@ -24,6 +24,12 @@ data class ChatMessage(
 
 data class AccountAccess(val isBlocked: Boolean, val blockReason: String?, val isAdmin: Boolean)
 
+data class AdminMember(
+    val userId: String, val username: String, val displayName: String,
+    val joinedAt: String, val isBlocked: Boolean, val blockReason: String?,
+    val isRemovedFromChannel: Boolean
+)
+
 data class RepositoryResult<T>(
     val value: T? = null,
     val error: String? = null
@@ -130,6 +136,30 @@ object MessagingRepository {
         )
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
+    }
+
+    fun loadAdminMembers(token: String): RepositoryResult<List<AdminMember>> {
+        val result = request("rpc/admin_list_nighthex_members", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    add(AdminMember(
+                        userId = row.optString("user_id"),
+                        username = row.optString("username"),
+                        displayName = row.optString("display_name"),
+                        joinedAt = row.optString("joined_at"),
+                        isBlocked = row.optBoolean("is_blocked"),
+                        blockReason = row.optString("block_reason").takeIf { it.isNotBlank() && it != "null" },
+                        isRemovedFromChannel = row.optBoolean("is_removed_from_channel")
+                    ))
+                }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Member directory response could not be read.")
+        }
     }
 
     fun loadInbox(token: String): RepositoryResult<List<InboxItem>> {
