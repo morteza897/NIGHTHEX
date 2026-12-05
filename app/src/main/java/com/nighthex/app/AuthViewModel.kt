@@ -28,7 +28,7 @@ class AuthViewModel : ViewModel() {
     private val _state = MutableStateFlow(AuthState())
     val state: StateFlow<AuthState> = _state
 
-    fun restoreSession(refreshToken: String) {
+    fun restoreSession(refreshToken: String, deviceId: String) {
         if (_state.value.loading || _state.value.authenticated) return
         viewModelScope.launch {
             _state.value = AuthState(loading = true)
@@ -40,6 +40,14 @@ class AuthViewModel : ViewModel() {
                 val userId = result.userId
                 if (!result.success || token.isNullOrBlank() || userId.isNullOrBlank()) {
                     _state.value = AuthState(message = "Session expired. Please sign in again.")
+                    return@launch
+                }
+                val registeredDevice = withContext(Dispatchers.IO) {
+                    MessagingRepository.registerCurrentDevice(token, deviceId)
+                }
+                if (!registeredDevice.isSuccess || registeredDevice.value != true) {
+                    _state.value = AuthState(message = registeredDevice.error
+                        ?: "This account is already active on two devices. Sign out from one device first.")
                     return@launch
                 }
                 val access = withContext(Dispatchers.IO) {
@@ -77,18 +85,19 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signOut() {
+    fun signOut(deviceId: String) {
         val token = _state.value.accessToken
         _state.value = AuthState()
         if (!token.isNullOrBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
+                MessagingRepository.releaseCurrentDevice(token, deviceId)
                 SupabaseAuth.signOut(token)
             }
         }
     }
 
-    fun register(email: String, password: String) = authenticate(email, password, true)
-    fun login(email: String, password: String) = authenticate(email, password, false)
+    fun register(email: String, password: String, deviceId: String) = authenticate(email, password, true, deviceId)
+    fun login(email: String, password: String, deviceId: String) = authenticate(email, password, false, deviceId)
 
     fun changeLanguage(language: String) {
         if (language != "fa" && language != "en") return
@@ -114,7 +123,7 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    private fun authenticate(email: String, password: String, register: Boolean) {
+    private fun authenticate(email: String, password: String, register: Boolean, deviceId: String) {
         val validationError = AuthValidation.errorFor(email, password)
         if (validationError != null) {
             _state.value = AuthState(message = validationError)
@@ -139,6 +148,14 @@ class AuthViewModel : ViewModel() {
                 val userId = result.userId
                 if (token.isNullOrBlank() || userId.isNullOrBlank()) {
                     _state.value = AuthState(message = "Login succeeded but user session data is missing.")
+                    return@launch
+                }
+                val registeredDevice = withContext(Dispatchers.IO) {
+                    MessagingRepository.registerCurrentDevice(token, deviceId)
+                }
+                if (!registeredDevice.isSuccess || registeredDevice.value != true) {
+                    _state.value = AuthState(message = registeredDevice.error
+                        ?: "This account is already active on two devices. Sign out from one device first.")
                     return@launch
                 }
                 val access = withContext(Dispatchers.IO) {
