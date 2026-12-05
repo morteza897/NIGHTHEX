@@ -39,9 +39,9 @@ Android notification permission is requested at runtime only on Android 13+. And
 
 ## Notification privacy and service limits
 
-- The hosted ntfy.sh service uses public topics; each NIGHTHEX device receives a cryptographically random 256-bit topic name, treated as a bearer secret.
+- The hosted ntfy.sh service uses public topics; the NIGHTHEX room uses one cryptographically random 256-bit topic name, treated as a bearer secret and shared only with active members.
 - The ntfy message is generic ("new message in NIGHTHEX") and contains no private chat text, sender name, user ID, or attachment details.
-- Topic names are encrypted at rest on Android with Android Keystore and are returned only to the authenticated device through a membership-checked RPC.
-- ntfy.sh free usage is rate-limited (currently documented at 250 published messages per day per visitor); this may be insufficient for a busy group or many devices. Reaching the hosted service limits can delay or block alerts.
+- The topic is encrypted at rest on Android with Android Keystore and is returned only to authenticated channel members through a membership-checked RPC.
+- ntfy.sh free usage is rate-limited (currently documented at 250 published messages per day per visitor). A single shared topic keeps publishing to one event per channel post, but a very busy group can still exceed this quota.
 - The Android client uses a persistent remote-messaging foreground service for its direct ntfy stream. This displays an ongoing notification and may increase battery use. Device vendors (including Huawei/EMUI) may still stop background services; reliable delivery must be tested on physical devices.
-- ntfy.sh is a third-party notification relay. Topic names act as secrets, not server-enforced private ACLs. Do not treat this relay as an end-to-end encrypted channel.
+- ntfy.sh is a third-party notification relay. The shared topic acts as a secret, not a server-enforced private ACL; an active member could share it. Do not treat this relay as an end-to-end encrypted channel.
