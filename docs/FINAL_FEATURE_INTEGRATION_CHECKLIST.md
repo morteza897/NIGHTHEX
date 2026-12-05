@@ -11,7 +11,7 @@ This document records the features that must remain deferred until the coordinat
 5. Integrate the complete feature set in one coordinated release candidate.
 6. Run database migration checks, automated tests, security tests, and multi-account device tests.
 7. Test registration, email confirmation, sign-in, session expiry, sign-out, and account suspension.
-8. Test private conversation and private channel access using member and non-member accounts, including the owner account.
+8. Test the shared NIGHTHEX channel with multiple member accounts, including blocked-account behavior and the owner account; confirm there is no private-content or channel-creation path.
 9. Verify the app on physical Android devices and different screen sizes.
 10. Only after the integrated release candidate passes, create and verify the final APK.
 
@@ -19,9 +19,8 @@ This document records the features that must remain deferred until the coordinat
 
 The following areas are intentionally not being activated during the foundation phase:
 
-- Direct and group messaging foundations, including sending/history and sender-authorized edit/soft-delete UI; end-to-end multi-account verification and coordinated activation remain pending. Delivery state is not implemented.
-- Member discovery, search, contact relationships, and requests.
-- Public/private channel creation, membership, publishing, and moderation. Migration 0012 reserves the singleton NATHEX system channel, removes human ownership, and blocks ordinary clients from creating or changing it.
+- Direct/group conversations, member discovery, contact relationships, and requests are out of the current single-room product scope. Their RPCs are revoked and no entry points are exposed in the app.
+- Additional public/private channel creation, invitations, and membership management are out of scope. The shared NIGHTHEX channel is the only member channel; account creation automatically joins each member to it.
 - Private cloud files: bucket and owner-only policies are staged in migration 0008; streaming upload/download and paginated listing are implemented without an app-imposed file-size ceiling. Actual provider per-file limits, free quota, and bandwidth still apply and must be verified.
 - Verify the Supabase Free plan's current storage and bandwidth allowances before promising any total quota; do not enable paid overages or services without explicit approval.
 - Notifications, unread counts, and synchronization across devices.
@@ -49,7 +48,7 @@ A capability is not considered complete merely because a screen, database table,
 
 ## Current foundation phase
 
-Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations (0002–0012) remain staged in GitHub and are not active until reviewed and applied to Supabase. Migration 0012 also hardens direct-chat creation and channel invitations against blocked recipients. No deferred capability should be advertised as operational until it passes the release gates above.
+Current work includes authentication and session foundations, profile/language foundations, the single-room messaging schema, shared NIGHTHEX membership, RLS policies, unified inbox RPC, account access controls, and two-device registration. Messaging migrations 0001–0007 and 0009–0015 have been applied to Supabase. Migration 0013 enforces the single-room scope and revokes direct/group conversation and channel-invite RPCs. Android send/read UI is present and polls for new posts, but it has not yet been verified with real registered accounts or physical devices. Do not call messaging fully release-ready until those tests pass.
 
 
 ## Multi-provider cloud capacity (staged)
