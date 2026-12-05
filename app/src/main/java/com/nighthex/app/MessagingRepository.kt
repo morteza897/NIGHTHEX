@@ -81,6 +81,20 @@ object MessagingRepository {
         }
     }
 
+    fun registerCurrentDevice(token: String, deviceId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/register_my_device", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
+    }
+
+    fun releaseCurrentDevice(token: String, deviceId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/release_my_device", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun loadAccountAccess(token: String): RepositoryResult<AccountAccess> {
         val result = request("rpc/get_my_account_access", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
