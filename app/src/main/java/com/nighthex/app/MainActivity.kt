@@ -267,6 +267,15 @@ private fun MessagingShell(
     var showSavedMessages by remember { mutableStateOf(false) }
     val savedMessages = remember { mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context)) } }
 
+    LaunchedEffect(context) {
+        while (true) {
+            if (SavedMessagesStore.clearForNewTehranDay(context)) {
+                savedMessages.clear()
+            }
+            delay(15_000L)
+        }
+    }
+
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
