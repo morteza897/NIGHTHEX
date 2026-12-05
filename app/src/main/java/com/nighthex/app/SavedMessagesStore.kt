@@ -15,6 +15,7 @@ object SavedMessagesStore {
     private const val PREFS = "nighthex_saved_messages"
     private const val ENTRY = "encrypted_messages"
     private const val KEY_ALIAS = "nighthex_saved_messages_key"
+    private const val LAST_CLEANUP_DAY = "last_tehran_cleanup_day"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -53,6 +54,23 @@ object SavedMessagesStore {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    /** Clears local saved messages once the Tehran calendar day changes. */
+    fun clearForNewTehranDay(context: Context): Boolean {
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tehran")).toString()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previousDay = prefs.getString(LAST_CLEANUP_DAY, null)
+        if (previousDay == null) {
+            prefs.edit().putString(LAST_CLEANUP_DAY, today).apply()
+            return false
+        }
+        if (previousDay == today) return false
+        prefs.edit()
+            .remove(ENTRY)
+            .putString(LAST_CLEANUP_DAY, today)
+            .apply()
+        return true
     }
 
     fun save(context: Context, messages: List<String>) {
