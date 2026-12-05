@@ -48,7 +48,7 @@ A capability is not considered complete merely because a screen, database table,
 
 ## Current foundation phase
 
-Current work includes authentication and session foundations, profile/language foundations, the single-room messaging schema, shared NIGHTHEX membership, RLS policies, unified inbox RPC, account access controls, and two-device registration. Messaging migrations 0001–0007 and 0009–0015 have been applied to Supabase. Migration 0013 enforces the single-room scope and revokes direct/group conversation and channel-invite RPCs. Android send/read UI is present and polls for new posts, but it has not yet been verified with real registered accounts or physical devices. Do not call messaging fully release-ready until those tests pass.
+Current work includes authentication and session foundations, profile/language foundations, the single-room messaging schema, shared NIGHTHEX membership, RLS policies, unified inbox RPC, account access controls, and two-device registration. Messaging migrations 0001–0007 and 0009–0015 have been applied to Supabase. Migration 0013 enforces the single-room scope and revokes direct/group conversation and channel-invite RPCs. Android send/read UI is present and polls for new posts, but it has not yet been verified with real registered accounts or physical devices. The inbox keeps NIGHTHEX pinned above the local AES-GCM encrypted Saved Messages section; no direct/group chat or extra-channel entry point is exposed. Do not call messaging fully release-ready until those tests pass.
 
 
 ## Multi-provider cloud capacity (staged)
