@@ -249,7 +249,7 @@ private fun MessagingShell(
                     )
                 }
                 Text(
-                    "NATHEX",
+                    "NIGHTHEX",
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Black,
@@ -284,7 +284,7 @@ private fun MessagingShell(
                     onOpenSaved = { showSavedMessages = true },
                     onOpenChannel = {
                         openedEntry = InboxEntry(
-                            "nathex", "NATHEX",
+                            "nighthex", "NIGHTHEX",
                             if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
                             "N", updatedAt = 2L, type = "main"
                         )
@@ -311,7 +311,7 @@ private fun MessagingShell(
                     },
                     onOpenMain = {
                         openedEntry = InboxEntry(
-                            "nathex", "NATHEX",
+                            "nighthex", "NIGHTHEX",
                             if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
                             "N", updatedAt = 2L, type = "main"
                         )
@@ -369,7 +369,7 @@ private fun InboxScreen(
             palette
         )
         InboxRow(
-            title = "NATHEX",
+            title = "NIGHTHEX",
             subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main channel for members",
             symbol = "N",
             pinned = true,
@@ -393,7 +393,7 @@ private fun InboxScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
                 )
             }
-            items(remoteItems.filterNot { it.type == "channel" && it.title.equals("NATHEX", ignoreCase = true) }.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
+            items(remoteItems.filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
                 InboxRow(
                     title = entry.title,
                     subtitle = entry.preview.ifBlank { if (fa) "بدون پیام" else "No messages yet" },
@@ -691,7 +691,7 @@ private fun ContactsScreen(
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "مخاطبین" else "Contacts",
-            if (fa) "جست‌وجوی اعضای NATHEX با شناسه کاربری" else "Find NATHEX members by username",
+            if (fa) "جست‌وجوی اعضای NIGHTHEX با شناسه کاربری" else "Find NIGHTHEX members by username",
             palette
         )
         Text(
@@ -773,8 +773,8 @@ private fun ContactsScreen(
             colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
         ) { Text(if (groupLoading) "…" else if (fa) "ساخت گروه" else "Create group") }
         Text(
-            if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NATHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
-            else "The person must already have a NATHEX account. Use their exact username.",
+            if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NIGHTHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
+            else "The person must already have a NIGHTHEX account. Use their exact username.",
             color = palette.muted, fontSize = 10.sp, lineHeight = 18.sp,
             modifier = Modifier.padding(top = 15.dp)
         )
@@ -793,7 +793,7 @@ private fun ChannelsScreen(
     LaunchedEffect(accessToken) {
         if (accessToken.isNotBlank()) {
             val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
-            result.value?.filter { it.type == "channel" && !it.title.equals("NATHEX", ignoreCase = true) }?.let {
+            result.value?.filter { it.type == "channel" && !it.title.equals("NIGHTHEX", ignoreCase = true) }?.let {
                 joinedChannels.clear()
                 joinedChannels.addAll(it)
             }
@@ -806,7 +806,7 @@ private fun ChannelsScreen(
             palette
         )
         InboxRow(
-            title = "NATHEX",
+            title = "NIGHTHEX",
             subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
             symbol = "N",
             pinned = true,
