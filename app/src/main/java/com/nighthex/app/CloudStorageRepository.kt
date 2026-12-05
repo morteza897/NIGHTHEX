@@ -14,6 +14,22 @@ data class CloudFile(
     val updatedAt: String
 )
 
+data class CloudProviderStatus(
+    val key: String,
+    val name: String,
+    val enabled: Boolean,
+    val capacityBytes: Long?
+)
+
+data class CloudQuota(
+    val allocatedBytes: Long,
+    val usedBytes: Long,
+    val activeCapacityBytes: Long,
+    val activeProviderCount: Int,
+    val maxMembers: Int,
+    val providers: List<CloudProviderStatus>
+)
+
 data class CloudStorageResult<T>(
     val value: T? = null,
     val error: String? = null
@@ -93,6 +109,47 @@ object CloudStorageRepository {
             CloudStorageResult(error = e.message ?: "Cloud storage connection failed.")
         } finally {
             activeConnection?.disconnect()
+        }
+    }
+
+    fun getQuota(token: String): CloudStorageResult<CloudQuota> {
+        if (token.isBlank()) return CloudStorageResult(error = "Sign in to view cloud quota.")
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = open("rpc/get_my_cloud_quota", token, "POST")
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                CloudStorageResult(error = "Cloud quota could not be loaded ($code).")
+            } else {
+                val json = JSONObject(response)
+                val providerArray = json.optJSONArray("providers") ?: JSONArray()
+                val providers = (0 until providerArray.length()).map { index ->
+                    val item = providerArray.getJSONObject(index)
+                    CloudProviderStatus(
+                        key = item.optString("key"),
+                        name = item.optString("name"),
+                        enabled = item.optBoolean("enabled"),
+                        capacityBytes = if (item.isNull("capacity_bytes")) null else item.optLong("capacity_bytes")
+                    )
+                }
+                CloudStorageResult(value = CloudQuota(
+                    allocatedBytes = json.optLong("allocated_bytes"),
+                    usedBytes = json.optLong("used_bytes"),
+                    activeCapacityBytes = json.optLong("active_capacity_bytes"),
+                    activeProviderCount = json.optInt("active_provider_count"),
+                    maxMembers = json.optInt("max_members", 100),
+                    providers = providers
+                ))
+            }
+        } catch (e: Exception) {
+            CloudStorageResult(error = e.message ?: "Cloud quota connection failed.")
+        } finally {
+            connection?.disconnect()
         }
     }
 
