@@ -88,6 +88,17 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(Unit) {
                 SessionStore.read(this@MainActivity)?.let { authViewModel.restoreSession(it, deviceId) }
             }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, authState.authenticated, deviceId) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) authViewModel.refreshSecurityState(deviceId)
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            LaunchedEffect(authState.authenticated) {
+                if (authState.authenticated) authViewModel.refreshSecurityState(deviceId)
+            }
             LaunchedEffect(authState.authenticated, authState.refreshToken) {
                 if (authState.authenticated) authState.refreshToken?.let {
                     SessionStore.save(this@MainActivity, it)
@@ -95,7 +106,7 @@ class MainActivity : FragmentActivity() {
             }
             LaunchedEffect(authState.loading, authState.authenticated, authState.message) {
                 if (!authState.loading && !authState.authenticated &&
-                    authState.message.startsWith("Session expired")) {
+                    (authState.message.startsWith("Session expired") || authState.message.startsWith("This device is no longer authorized"))) {
                     SessionStore.clear(this@MainActivity)
                 }
             }
@@ -233,7 +244,8 @@ fun NighthexApp(
                     onSignOut = onSignOut,
                     accessToken = accessToken,
                     userId = userId,
-                    isAdmin = isAdmin
+                    isAdmin = isAdmin,
+                    deviceId = deviceId
                 )
             }
         }
@@ -262,7 +274,8 @@ private fun MessagingShell(
     onSignOut: () -> Unit,
     accessToken: String,
     userId: String,
-    isAdmin: Boolean
+    isAdmin: Boolean,
+    deviceId: String
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -388,7 +401,8 @@ private fun MessagingShell(
                     onSignOut = onSignOut,
                     accessToken = accessToken,
                     userId = userId,
-                    isAdmin = isAdmin
+                    isAdmin = isAdmin,
+                    deviceId = deviceId
                 )
             }
         }
@@ -1135,7 +1149,8 @@ private fun SettingsScreen(
     onSignOut: () -> Unit,
     accessToken: String,
     userId: String,
-    isAdmin: Boolean
+    isAdmin: Boolean,
+    deviceId: String
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
