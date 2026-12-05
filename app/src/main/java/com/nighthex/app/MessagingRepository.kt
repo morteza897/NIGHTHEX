@@ -19,7 +19,10 @@ data class ChatMessage(
     val id: String,
     val senderId: String,
     val body: String,
-    val createdAt: String
+    val createdAt: String,
+    val attachmentPath: String? = null,
+    val attachmentMime: String? = null,
+    val attachmentName: String? = null
 )
 
 data class AccountAccess(val isBlocked: Boolean, val blockReason: String?, val isAdmin: Boolean)
@@ -218,10 +221,10 @@ object MessagingRepository {
     }
 
     fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
-        loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at&order=created_at.asc", token)
+        loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at,attachment_path,attachment_mime,attachment_name&order=created_at.asc", token)
 
     fun loadChannelPosts(token: String, channelId: String): RepositoryResult<List<ChatMessage>> =
-        loadMessages("channel_posts?channel_id=eq.${encoded(channelId)}&deleted_at=is.null&select=id,author_id,body,created_at&order=created_at.asc", token)
+        loadMessages("channel_posts?channel_id=eq.${encoded(channelId)}&deleted_at=is.null&select=id,author_id,body,created_at,attachment_path,attachment_mime,attachment_name&order=created_at.asc", token)
 
     private fun loadMessages(path: String, token: String): RepositoryResult<List<ChatMessage>> {
         val result = request(path, token)
@@ -236,7 +239,10 @@ object MessagingRepository {
                             id = row.optString("id"),
                             senderId = row.optString("sender_id", row.optString("author_id")),
                             body = row.optString("body"),
-                            createdAt = row.optString("created_at")
+                            createdAt = row.optString("created_at"),
+                            attachmentPath = row.optString("attachment_path").takeIf { it.isNotBlank() && it != "null" },
+                            attachmentMime = row.optString("attachment_mime").takeIf { it.isNotBlank() && it != "null" },
+                            attachmentName = row.optString("attachment_name").takeIf { it.isNotBlank() && it != "null" }
                         )
                     )
                 }
@@ -251,11 +257,15 @@ object MessagingRepository {
         token: String,
         conversationId: String,
         senderId: String,
-        body: String
+        body: String,
+        attachmentPath: String? = null,
+        attachmentMime: String? = null,
+        attachmentName: String? = null
     ): RepositoryResult<Boolean> = insertMessage(
         "messages",
         JSONObject().put("conversation_id", conversationId)
-            .put("sender_id", senderId).put("body", body.trim()),
+            .put("sender_id", senderId).put("body", body.trim())
+            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName),
         token
     )
 
@@ -263,11 +273,15 @@ object MessagingRepository {
         token: String,
         channelId: String,
         authorId: String,
-        body: String
+        body: String,
+        attachmentPath: String? = null,
+        attachmentMime: String? = null,
+        attachmentName: String? = null
     ): RepositoryResult<Boolean> = insertMessage(
         "channel_posts",
         JSONObject().put("channel_id", channelId)
-            .put("author_id", authorId).put("body", body.trim()),
+            .put("author_id", authorId).put("body", body.trim())
+            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName),
         token
     )
 
@@ -277,7 +291,7 @@ object MessagingRepository {
         token: String
     ): RepositoryResult<Boolean> {
         val body = payload.optString("body")
-        if (body.isBlank()) return RepositoryResult(error = "Message is empty.")
+        if (body.isBlank() && payload.optString("attachment_path").isBlank()) return RepositoryResult(error = "Message is empty.")
         if (body.length > 4000) return RepositoryResult(error = "Message is too long (4000 characters maximum).")
         val result = request(table, token, "POST", payload, "return=minimal")
         return if (result.isSuccess) RepositoryResult(value = true)
