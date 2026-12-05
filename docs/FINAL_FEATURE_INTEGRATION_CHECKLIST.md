@@ -49,4 +49,4 @@ A capability is not considered complete merely because a screen, database table,
 
 ## Current foundation phase
 
-Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations (0002–0012) remain staged in GitHub and are not active until reviewed and applied to Supabase. Migration 0012 also hardens direct-chat creation against blocked recipients. No deferred capability should be advertised as operational until it passes the release gates above.
+Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations (0002–0012) remain staged in GitHub and are not active until reviewed and applied to Supabase. Migration 0012 also hardens direct-chat creation and channel invitations against blocked recipients. No deferred capability should be advertised as operational until it passes the release gates above.
