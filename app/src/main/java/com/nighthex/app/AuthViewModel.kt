@@ -31,11 +31,23 @@ class AuthViewModel : ViewModel() {
 
     fun refreshSecurityState(deviceId: String) {
         val current = _state.value
-        val token = current.accessToken ?: return
+        val refreshToken = current.refreshToken ?: return
         if (!current.authenticated || securityCheckRunning) return
         securityCheckRunning = true
         viewModelScope.launch {
             try {
+                val refreshed = withContext(Dispatchers.IO) {
+                    SupabaseAuth.refreshSession(refreshToken)
+                }
+                if (!refreshed.success) {
+                    val reason = refreshed.message.lowercase()
+                    if (reason.contains("invalid refresh") || reason.contains("expired") ||
+                        reason.contains("refresh token not found")) {
+                        _state.value = AuthState(message = "Session expired. Please sign in again.")
+                    }
+                    return@launch
+                }
+                val token = refreshed.accessToken ?: return@launch
                 val registered = withContext(Dispatchers.IO) {
                     MessagingRepository.registerCurrentDevice(token, deviceId)
                 }
@@ -47,10 +59,20 @@ class AuthViewModel : ViewModel() {
                 val access = withContext(Dispatchers.IO) {
                     MessagingRepository.loadAccountAccess(token)
                 }
-                if (access.isSuccess && access.value?.isBlocked == true) {
-                    _state.value = current.copy(accessBlocked = true,
-                        blockReason = access.value?.blockReason,
+                if (!access.isSuccess) return@launch
+                if (access.value?.isBlocked == true) {
+                    _state.value = current.copy(accessToken = token,
+                        refreshToken = refreshed.refreshToken ?: refreshToken,
+                        accessBlocked = true, blockReason = access.value?.blockReason,
                         message = "Access to NIGHTHEX has been disabled by the administrator.")
+                } else {
+                    _state.value = current.copy(
+                        accessToken = token,
+                        refreshToken = refreshed.refreshToken ?: refreshToken,
+                        isAdmin = access.value?.isAdmin == true,
+                        accessBlocked = false,
+                        blockReason = null
+                    )
                 }
             } finally {
                 securityCheckRunning = false
