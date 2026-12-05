@@ -1178,6 +1178,11 @@ private fun SettingsScreen(
     var adminMembersLoading by remember { mutableStateOf(false) }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
+    var devicesExpanded by remember { mutableStateOf(false) }
+    var deviceSessions by remember { mutableStateOf<List<DeviceSession>>(emptyList()) }
+    var devicesLoading by remember { mutableStateOf(false) }
+    var deviceStatus by remember { mutableStateOf("") }
+    var revokeTarget by remember { mutableStateOf<DeviceSession?>(null) }
     LaunchedEffect(accessToken, userId) {
         profileLoading = true
         val profile = withContext(Dispatchers.IO) {
@@ -1448,6 +1453,86 @@ private fun SettingsScreen(
         if (draftStatus.contains("قفل صفحه") || draftStatus.contains("Set up a screen lock")) {
             Text(draftStatus, color = palette.muted, fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        }
+
+        SettingsRow(
+            if (fa) "دستگاه‌های متصل" else "Trusted devices",
+            if (fa) "مدیریت نشست‌ها؛ حداکثر دو دستگاه" else "Manage sessions — maximum two devices",
+            "▣", palette
+        ) {
+            devicesExpanded = !devicesExpanded
+            if (devicesExpanded) scope.launch {
+                devicesLoading = true
+                val result = withContext(Dispatchers.IO) { MessagingRepository.loadMyDeviceSessions(accessToken) }
+                deviceSessions = result.value.orEmpty()
+                deviceStatus = result.error.orEmpty()
+                devicesLoading = false
+            }
+        }
+        if (devicesExpanded) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)
+                .background(palette.surface, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(if (fa) "حداکثر دو دستگاه می‌توانند هم‌زمان وارد حساب باشند." else "Up to two devices can be signed in at once.",
+                    color = palette.muted, fontSize = 10.sp)
+                if (devicesLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
+                deviceSessions.forEach { device ->
+                    val current = device.deviceId == deviceId
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (current) {
+                                if (fa) "این دستگاه" else "This device"
+                            } else {
+                                (if (fa) "دستگاه دیگر · " else "Other device · ") + device.deviceId.takeLast(8)
+                            }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text((if (fa) "آخرین فعالیت: " else "Last active: ") + device.lastSeenAt.replace("T", " ").take(16),
+                                color = palette.muted, fontSize = 9.sp)
+                        }
+                        if (!current) TextButton(onClick = { revokeTarget = device }) {
+                            Text(if (fa) "لغو دسترسی" else "Revoke", color = Color(0xFFFF737B), fontSize = 10.sp)
+                        } else Text(if (fa) "فعال" else "Active", color = palette.accent, fontSize = 10.sp)
+                    }
+                    Divider(color = palette.border.copy(alpha = 0.35f))
+                }
+                if (deviceSessions.isEmpty() && !devicesLoading) {
+                    Text(deviceStatus.ifBlank { if (fa) "نشستی ثبت نشده است." else "No registered devices." },
+                        color = palette.muted, fontSize = 10.sp)
+                }
+                if (deviceStatus.isNotBlank() && deviceSessions.isNotEmpty()) {
+                    Text(deviceStatus, color = Color(0xFFFF737B), fontSize = 10.sp)
+                }
+                Text(if (fa) "لغو دستگاه دیگر در تمدید بعدی نشست آن دستگاه اعمال می‌شود؛ ممکن است توکن فعلی تا پایان اعتبارش کار کند."
+                    else "Revocation blocks the device at its next session refresh; its current access token may remain valid until it expires.",
+                    color = palette.muted, fontSize = 9.sp)
+            }
+        }
+        if (revokeTarget != null) {
+            AlertDialog(
+                onDismissRequest = { revokeTarget = null },
+                title = { Text(if (fa) "لغو دسترسی دستگاه؟" else "Revoke this device?") },
+                text = { Text(if (fa) "این دستگاه از نشست‌های مجاز حذف می‌شود و برای ورود دوباره باید با رمز حساب وارد شود."
+                    else "This device will be removed from trusted sessions and must sign in again with the account password.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = revokeTarget
+                        revokeTarget = null
+                        if (target != null) scope.launch {
+                            devicesLoading = true
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.revokeMyDeviceSession(accessToken, target.deviceId)
+                            }
+                            deviceStatus = if (result.value == true) {
+                                if (fa) "دسترسی دستگاه لغو شد." else "Device access revoked."
+                            } else result.error ?: if (fa) "لغو دسترسی انجام نشد." else "Could not revoke device."
+                            val refreshed = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadMyDeviceSessions(accessToken)
+                            }
+                            deviceSessions = refreshed.value.orEmpty()
+                            devicesLoading = false
+                        }
+                    }) { Text(if (fa) "لغو دسترسی" else "Revoke") }
+                },
+                dismissButton = { TextButton(onClick = { revokeTarget = null }) { Text(if (fa) "انصراف" else "Cancel") } }
+            )
         }
 
         SettingsRow(
