@@ -337,16 +337,30 @@ object MessagingRepository {
     }
 
     fun createChatAttachmentSignedUrl(token: String, path: String): RepositoryResult<String> {
-        val payload = JSONObject().put("expiresIn", 900)
-        val result = request("storage/v1/object/sign/nighthex-chat-media/${encodedPath(path)}", token, "POST", payload)
-        val raw = result.value ?: return RepositoryResult(error = result.error)
+        var conn: HttpURLConnection? = null
         return try {
-            val signed = JSONObject(raw).optString("signedURL")
-            if (signed.isBlank()) RepositoryResult(error = "Signed file link was not returned.")
-            else RepositoryResult(value = if (signed.startsWith("http")) signed else "${SupabaseConfig.URL}/storage/v1$signed")
-        } catch (_: Exception) {
-            RepositoryResult(error = "Signed file link could not be read.")
-        }
+            conn = URL("${SupabaseConfig.URL}/storage/v1/object/sign/nighthex-chat-media/${encodedPath(path)}")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(JSONObject().put("expiresIn", 900).toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) RepositoryResult(error = "Could not open attachment ($code).")
+            else {
+                val signed = JSONObject(response).optString("signedURL")
+                if (signed.isBlank()) RepositoryResult(error = "Signed file link was not returned.")
+                else RepositoryResult(value = if (signed.startsWith("http")) signed else "${SupabaseConfig.URL}/storage/v1$signed")
+            }
+        } catch (e: Exception) {
+            RepositoryResult(error = e.message ?: "Could not open attachment.")
+        } finally { conn?.disconnect() }
     }
 
     private fun encodedPath(path: String): String =
