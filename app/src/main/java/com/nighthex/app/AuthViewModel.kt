@@ -20,7 +20,8 @@ data class AuthState(
     val profile: UserProfile? = null,
     val accountLanguage: String = "fa",
     val accessBlocked: Boolean = false,
-    val blockReason: String? = null
+    val blockReason: String? = null,
+    val isAdmin: Boolean = false
 )
 
 class AuthViewModel : ViewModel() {
@@ -67,7 +68,8 @@ class AuthViewModel : ViewModel() {
                     accessToken = token,
                     refreshToken = result.refreshToken ?: refreshToken,
                     profile = profile,
-                    accountLanguage = profile?.language ?: "fa"
+                    accountLanguage = profile?.language ?: "fa",
+                    isAdmin = access.value?.isAdmin == true
                 )
             } catch (e: Exception) {
                 _state.value = AuthState(message = e.message ?: "Could not restore session.")
@@ -161,7 +163,8 @@ class AuthViewModel : ViewModel() {
                     message = if (profile == null) "Signed in. Profile could not be loaded."
                     else "Authentication successful.", userId = userId,
                     accessToken = token, refreshToken = result.refreshToken,
-                    profile = profile, accountLanguage = profile?.language ?: "fa")
+                    profile = profile, accountLanguage = profile?.language ?: "fa",
+                    isAdmin = access.value?.isAdmin == true)
             } catch (e: Exception) {
                 _state.value = AuthState(message = e.message ?: "Unexpected authentication error.")
             }
