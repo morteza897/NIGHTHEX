@@ -1,6 +1,7 @@
 package com.nighthex.app
 
 import android.os.Bundle
+import android.os.Build
 import android.content.Intent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -74,6 +75,7 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
         var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", false))
         var appLocked by mutableStateOf(appLockEnabled)
@@ -97,7 +99,13 @@ class MainActivity : FragmentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
             LaunchedEffect(authState.authenticated) {
-                if (authState.authenticated) authViewModel.refreshSecurityState(deviceId)
+                if (authState.authenticated) {
+                    authViewModel.refreshSecurityState(deviceId)
+                    while (true) {
+                        delay(45 * 60 * 1000L)
+                        authViewModel.refreshSecurityState(deviceId)
+                    }
+                }
             }
             LaunchedEffect(authState.authenticated, authState.refreshToken) {
                 if (authState.authenticated) authState.refreshToken?.let {
