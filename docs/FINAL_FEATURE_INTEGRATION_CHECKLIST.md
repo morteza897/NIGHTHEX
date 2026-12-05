@@ -21,7 +21,7 @@ The following areas are intentionally not being activated during the foundation 
 
 - Direct and group messaging foundations, including sending/history and sender-authorized edit/soft-delete UI; end-to-end multi-account verification and coordinated activation remain pending. Delivery state is not implemented.
 - Member discovery, search, contact relationships, and requests.
-- Public/private channel creation, membership, publishing, and moderation.
+- Public/private channel creation, membership, publishing, and moderation. Migration 0012 reserves the singleton NATHEX system channel, removes human ownership, and blocks ordinary clients from creating or changing it.
 - Private cloud files: bucket and owner-only policies are staged in migration 0008; streaming upload/download and paginated listing are implemented without an app-imposed file-size ceiling. Actual provider per-file limits, free quota, and bandwidth still apply and must be verified.
 - Verify the Supabase Free plan's current storage and bandwidth allowances before promising any total quota; do not enable paid overages or services without explicit approval.
 - Notifications, unread counts, and synchronization across devices.
@@ -49,4 +49,4 @@ A capability is not considered complete merely because a screen, database table,
 
 ## Current foundation phase
 
-Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations remain staged in GitHub and are not active until reviewed and applied to Supabase. No deferred capability should be advertised as operational until it passes the release gates above.
+Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations (0002–0012) remain staged in GitHub and are not active until reviewed and applied to Supabase. Migration 0012 also hardens direct-chat creation against blocked recipients. No deferred capability should be advertised as operational until it passes the release gates above.
