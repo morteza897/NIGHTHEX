@@ -158,4 +158,37 @@ object UserProfileRepository {
         }
     }
 
+
+    fun adminSetMemberDisplayName(accessToken: String, username: String, displayName: String): Boolean =
+        callAdminRpc("admin_set_member_display_name",
+            JSONObject().put("target_username", username.trim()).put("new_display_name", displayName.trim()),
+            accessToken)
+
+    fun adminKickMember(accessToken: String, username: String, reason: String): Boolean =
+        callAdminRpc("admin_kick_nighthex_member",
+            JSONObject().put("target_username", username.trim())
+                .put("reason", reason.trim().ifBlank { JSONObject.NULL }),
+            accessToken)
+
+    private fun callAdminRpc(functionName: String, body: JSONObject, accessToken: String): Boolean {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL("${SupabaseConfig.URL}/rest/v1/rpc/$functionName").openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Prefer", "return=minimal")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
 }
