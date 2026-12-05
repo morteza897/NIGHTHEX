@@ -1,5 +1,8 @@
 package com.nighthex.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import com.google.firebase.messaging.FirebaseMessaging
 import android.os.Bundle
 import android.os.Build
 import android.content.Intent
@@ -292,6 +295,26 @@ private fun MessagingShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(accessToken, deviceId) {
+        if (accessToken.isNotBlank()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val currentFcmToken = task.result
+                    scope.launch(Dispatchers.IO) {
+                        MessagingRepository.registerPushToken(accessToken, deviceId, currentFcmToken)
+                    }
+                }
+            }
+        }
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var openedEntry by remember { mutableStateOf<InboxEntry?>(null) }
     var showSavedMessages by remember { mutableStateOf(false) }
