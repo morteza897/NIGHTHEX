@@ -71,4 +71,35 @@ object SessionStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(ENTRY).apply()
     }
+    fun saveNtfyTopic(context: Context, topic: String) {
+        if (!topic.matches(Regex("nhx_[a-f0-9]{64}"))) return
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(topic.toByteArray(Charsets.UTF_8))
+        val encoded = Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("ntfy_topic", encoded).apply()
+    }
+
+    fun readNtfyTopic(context: Context): String? {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("ntfy_topic", null) ?: return null
+        return try {
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            if (packed.size <= 12) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(),
+                GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+                .takeIf { it.matches(Regex("nhx_[a-f0-9]{64}")) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearNtfyTopic(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove("ntfy_topic").apply()
+    }
+
 }
