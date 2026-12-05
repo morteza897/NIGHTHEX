@@ -56,6 +56,30 @@ class AuthValidationTest {
     }
 
     @Test
+    fun rejectsWeakPasswordForNewRegistration() {
+        assertEquals(
+            "validation.password_strong_length",
+            AuthValidation.errorFor("person@example.com", "Short1!", requireStrongPassword = true)
+        )
+        assertEquals(
+            "validation.password_complexity",
+            AuthValidation.errorFor("person@example.com", "alllowercase1234!", requireStrongPassword = true)
+        )
+    }
+
+    @Test
+    fun acceptsStrongPasswordForNewRegistration() {
+        assertNull(
+            AuthValidation.errorFor("person@example.com", "NightHex!2026Safe", requireStrongPassword = true)
+        )
+    }
+
+    @Test
+    fun existingPasswordCanStillSignInWithoutSignupPolicy() {
+        assertNull(AuthValidation.errorFor("person@example.com", "password123"))
+    }
+
+    @Test
     fun acceptsPasswordAtMinimumLength() {
         assertNull(AuthValidation.errorFor("person@example.com", "12345678"))
     }
