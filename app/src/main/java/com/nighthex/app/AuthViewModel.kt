@@ -18,7 +18,9 @@ data class AuthState(
     val accessToken: String? = null,
     val refreshToken: String? = null,
     val profile: UserProfile? = null,
-    val accountLanguage: String = "fa"
+    val accountLanguage: String = "fa",
+    val accessBlocked: Boolean = false,
+    val blockReason: String? = null
 )
 
 class AuthViewModel : ViewModel() {
@@ -37,6 +39,36 @@ class AuthViewModel : ViewModel() {
                 val userId = result.userId
                 if (!result.success || token.isNullOrBlank() || userId.isNullOrBlank()) {
                     _state.value = AuthState(message = "Session expired. Please sign in again.")
+                    return@launch
+                }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (!access.isSuccess) {
+                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
+                    return@launch
+                }
+                if (access.value?.isBlocked == true) {
+                    _state.value = AuthState(
+                        accessBlocked = true,
+                        blockReason = access.value.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator."
+                    )
+                    return@launch
+                }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (!access.isSuccess) {
+                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
+                    return@launch
+                }
+                if (access.value?.isBlocked == true) {
+                    _state.value = AuthState(
+                        accessBlocked = true,
+                        blockReason = access.value.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator."
+                    )
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
