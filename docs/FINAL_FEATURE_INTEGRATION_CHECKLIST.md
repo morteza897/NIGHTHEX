@@ -50,3 +50,11 @@ A capability is not considered complete merely because a screen, database table,
 ## Current foundation phase
 
 Current work includes authentication and session foundations, profile/language foundations, messaging database foundations, private cloud-storage access policies, automated checks, and documentation. These server migrations (0002–0012) remain staged in GitHub and are not active until reviewed and applied to Supabase. Migration 0012 also hardens direct-chat creation and channel invitations against blocked recipients. No deferred capability should be advertised as operational until it passes the release gates above.
+
+
+## Multi-provider cloud capacity (staged)
+- Product target: up to 100 member accounts, each allocated 10 GiB (1,000 GiB total logical allocation).
+- Migration 0016 stages a server-side member cap, per-account quota ledger, a provider registry, and quota-aware upload authorization.
+- The active Supabase Free provider is recorded with its current 1 GiB shared project allowance. Cloudflare R2, Backblaze B2, and Amazon S3 are disabled provider slots only; no external account, bucket, credentials, or paid service has been connected.
+- The 10 GiB per-user figure is an allocation target, not currently available physical capacity. Uploads remain bounded by the combined capacity of enabled providers; with only Supabase Free enabled, that is 1 GiB shared.
+- Actual multi-provider routing, credential storage, failover/replication policy, provider billing review, and physical upload/download verification remain release gates. Never count a disabled provider's capacity.
