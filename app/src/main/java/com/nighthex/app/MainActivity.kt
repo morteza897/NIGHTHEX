@@ -582,12 +582,15 @@ private fun InboxScreen(
     onOpenChannel: () -> Unit
 ) {
     val remoteItems = remember { mutableStateListOf<InboxItem>() }
+    var unreadCount by remember { mutableIntStateOf(0) }
     var inboxError by remember { mutableStateOf("") }
     LaunchedEffect(accessToken) {
         if (accessToken.isNotBlank()) {
             while (true) {
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
                 result.value?.let { rows -> remoteItems.clear(); remoteItems.addAll(rows) }
+                val unread = withContext(Dispatchers.IO) { MessagingRepository.loadNighthexUnreadCount(accessToken) }
+                unread.value?.let { unreadCount = it }
                 inboxError = result.error.orEmpty()
                 delay(20000)
             }
@@ -605,7 +608,13 @@ private fun InboxScreen(
             symbol = "N",
             pinned = true,
             palette = palette,
-            onClick = onOpenChannel
+            unreadCount = unreadCount,
+            onClick = {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    MessagingRepository.markNighthexRead(accessToken)
+                }
+                onOpenChannel()
+            }
         )
         InboxRow(
             title = if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
@@ -670,6 +679,7 @@ private fun InboxRow(
     symbol: String,
     pinned: Boolean,
     palette: NightTheme,
+    unreadCount: Int = 0,
     onClick: () -> Unit
 ) {
     Row(
@@ -689,6 +699,17 @@ private fun InboxRow(
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(5.dp))
             Text(subtitle, color = palette.muted, fontSize = 10.sp)
+        }
+        if (unreadCount > 0) {
+            Box(
+                modifier = Modifier.background(palette.accent, RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(unreadCount.coerceAtMost(99).let { if (it == 99) "99+" else it.toString() },
+                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
         }
         if (pinned) Text("⌖", color = palette.accent, fontSize = 18.sp)
     }
