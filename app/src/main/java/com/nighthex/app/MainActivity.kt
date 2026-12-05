@@ -412,46 +412,39 @@ private fun NightlyCleanupBanner(
     val seconds = totalSeconds % 60L
     val countdown = "%02d:%02d".format(minutes, seconds)
     val red = Color(0xFFFF4D57)
-    val background = Color(0xFF260D12)
 
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = background),
-        shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                if (fa) "پاک‌سازی پیام‌ها در" else "Messages clear in",
-                color = red,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                countdown,
-                color = red,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                if (fa) {
-                    "با پایان شمارش معکوس، پیام‌ها و تصاویر امروز پاک می‌شوند. اگر چیزی لازم دارید، از آن عکس بگیرید، کپی کنید یا در دانلودها ذخیره کنید."
-                } else {
-                    "When the countdown ends, today's messages and images will be deleted. Take a screenshot, copy, or save anything you want to keep."
-                },
-                color = red,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                textAlign = TextAlign.Center
-            )
-        }
+        Text(
+            if (fa) "پاک‌سازی پیام‌ها در" else "Messages clear in",
+            color = red,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            countdown,
+            color = red,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 2.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            if (fa) {
+                "با پایان شمارش معکوس، پیام‌ها و تصاویر امروز پاک می‌شوند. اگر چیزی لازم دارید، از آن عکس بگیرید، کپی کنید یا در دانلودها ذخیره کنید."
+            } else {
+                "When the countdown ends, today's messages and images will be deleted. Take a screenshot, copy, or save anything you want to keep."
+            },
+            color = red,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
