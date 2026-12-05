@@ -975,6 +975,7 @@ private fun SettingsScreen(
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
     var cloudFiles by remember { mutableStateOf<List<CloudFile>>(emptyList()) }
+    var cloudQuota by remember { mutableStateOf<CloudQuota?>(null) }
     var profileLoading by remember { mutableStateOf(true) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileStatus by remember { mutableStateOf("") }
@@ -1038,7 +1039,11 @@ private fun SettingsScreen(
             val refreshed = withContext(Dispatchers.IO) {
                 CloudStorageRepository.listFiles(accessToken, userId)
             }
+            val quota = withContext(Dispatchers.IO) {
+                CloudStorageRepository.getQuota(accessToken)
+            }
             cloudFiles = refreshed.value.orEmpty()
+            cloudQuota = quota.value
             cloudLoading = false
         }
     }
@@ -1213,32 +1218,74 @@ private fun SettingsScreen(
                 val result = withContext(Dispatchers.IO) {
                     CloudStorageRepository.listFiles(accessToken, userId)
                 }
+                val quota = withContext(Dispatchers.IO) {
+                    CloudStorageRepository.getQuota(accessToken)
+                }
                 cloudFiles = result.value.orEmpty()
-                cloudStatus = result.error.orEmpty()
+                cloudQuota = quota.value
+                cloudStatus = result.error ?: quota.error.orEmpty()
                 cloudLoading = false
             }
         }
         if (cloudExpanded) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                val usedBytes = cloudFiles.sumOf { it.sizeBytes }
-                Text(
-                    if (fa) "مصرف فعلی: ${usedBytes / 1024} کیلوبایت"
-                    else "Current usage: ${usedBytes / 1024} KB",
-                    color = palette.muted,
-                    fontSize = 11.sp
-                )
-                Text(
-                    if (fa) "سقف رایگان پس از تأیید محدودیت‌های طرح سرویس اعلام می‌شود."
-                    else "The free quota will be shown after the provider's plan limits are verified.",
-                    color = palette.muted,
-                    fontSize = 10.sp
-                )
-                Text(
-                    if (fa) "برنامه سقف حجمی برای فایل تعیین نمی‌کند؛ محدودیت سرویس ابری ممکن است اعمال شود."
-                    else "The app sets no file-size cap; cloud provider limits may still apply.",
-                    color = palette.muted,
-                    fontSize = 10.sp
-                )
+                val quota = cloudQuota
+                if (quota != null) {
+                    val allocated = quota.allocatedBytes.coerceAtLeast(1L)
+                    val used = quota.usedBytes.coerceAtLeast(0L)
+                    val progress = (used.toDouble() / allocated.toDouble()).coerceIn(0.0, 1.0).toFloat()
+                    Text(
+                        if (fa) "سهمیه اختصاصی حساب: ۱۰ گیگابایت"
+                        else "Personal account allocation: 10 GB",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (fa) "مصرف‌شده: ${used / (1024 * 1024)} مگابایت از ۱۰۲۴۰ مگابایت"
+                        else "Used: ${used / (1024 * 1024)} MB of 10240 MB",
+                        color = palette.muted,
+                        fontSize = 11.sp
+                    )
+                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        if (fa) "ظرفیت واقعی متصل فعلی: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} گیگابایت مشترک برای همه اعضا"
+                        else "Currently connected physical capacity: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} GB shared by all members",
+                        color = palette.muted,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        if (fa) "سقف اعضا: ${quota.maxMembers} نفر"
+                        else "Member limit: ${quota.maxMembers}",
+                        color = palette.muted,
+                        fontSize = 10.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    quota.providers.forEach { provider ->
+                        Text(
+                            "${provider.name} · " + if (provider.enabled) {
+                                if (fa) "متصل" else "Connected"
+                            } else {
+                                if (fa) "در انتظار اتصال" else "Awaiting connection"
+                            },
+                            color = if (provider.enabled) palette.accent else palette.muted,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Text(
+                        if (fa) "سهمیه ۱۰ گیگ برای هر حساب رزرو شده؛ فضای واقعی اضافه فقط پس از اتصال سرویس‌های بیشتر در دسترس خواهد بود."
+                        else "10 GB is allocated per account; additional physical capacity becomes available only after more storage providers are connected.",
+                        color = palette.muted,
+                        fontSize = 10.sp
+                    )
+                } else if (!cloudLoading) {
+                    Text(
+                        if (fa) "اطلاعات سهمیه پس از راه‌اندازی نهایی فضای ابری نمایش داده می‌شود."
+                        else "Quota details will appear after final cloud-storage setup.",
+                        color = palette.muted,
+                        fontSize = 10.sp
+                    )
+                }
                 if (cloudLoading) {
                     CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
                 }
@@ -1274,7 +1321,11 @@ private fun SettingsScreen(
                                     val refreshed = withContext(Dispatchers.IO) {
                                         CloudStorageRepository.listFiles(accessToken, userId)
                                     }
+                                    val quota = withContext(Dispatchers.IO) {
+                                        CloudStorageRepository.getQuota(accessToken)
+                                    }
                                     cloudFiles = refreshed.value.orEmpty()
+                                    cloudQuota = quota.value
                                     cloudLoading = false
                                 }
                             }.padding(horizontal = 8.dp),
@@ -1294,8 +1345,12 @@ private fun SettingsScreen(
                         val result = withContext(Dispatchers.IO) {
                             CloudStorageRepository.listFiles(accessToken, userId)
                         }
+                        val quota = withContext(Dispatchers.IO) {
+                            CloudStorageRepository.getQuota(accessToken)
+                        }
                         cloudFiles = result.value.orEmpty()
-                        cloudStatus = result.error.orEmpty()
+                        cloudQuota = quota.value
+                        cloudStatus = result.error ?: quota.error.orEmpty()
                         cloudLoading = false
                     } },
                     modifier = Modifier.fillMaxWidth()
