@@ -580,43 +580,51 @@ private fun InboxScreen(
             subtitle = if (fa) "فضای خصوصی و شخصی تو" else "Your private personal space",
             symbol = "☆", pinned = false, palette = palette, onClick = onOpenSaved
         )
+        val otherItems = remoteItems
+            .filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }
+            .sortedByDescending { it.lastActivity }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
-            item {
-                Text(
-                    if (fa) "گفت‌وگوهای دیگر" else "Other conversations",
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
-                )
-            }
-            items(remoteItems.filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }.sortedByDescending { it.lastActivity }, key = { it.id }) { entry ->
-                InboxRow(
-                    title = entry.title,
-                    subtitle = entry.preview.ifBlank { if (fa) "بدون پیام" else "No messages yet" },
-                    symbol = if (entry.type == "channel") "▤" else "●",
-                    pinned = false,
-                    palette = palette,
-                    onClick = { onOpenItem(entry) }
-                )
+            if (otherItems.isEmpty()) {
+                item {
+                    Text(
+                        if (fa) "فعلاً فقط اتاق مشترک NIGHTHEX برای اعضا فعال است."
+                        else "Only the shared NIGHTHEX room is available right now.",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        if (fa) "پیام‌های دیگر" else "Other messages",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
+                    )
+                }
+                items(otherItems, key = { it.id }) { entry ->
+                    InboxRow(
+                        title = entry.title,
+                        subtitle = entry.preview.ifBlank { if (fa) "بدون پیام" else "No messages yet" },
+                        symbol = if (entry.type == "channel") "▤" else "●",
+                        pinned = false,
+                        palette = palette,
+                        onClick = { onOpenItem(entry) }
+                    )
+                }
             }
             if (inboxError.isNotBlank()) item {
                 Text(
-                    if (fa) "دریافت پیام‌ها انجام نشد؛ اتصال و مهاجرت دیتابیس را بررسی کن." else "Inbox could not be loaded. Check connection and database migration.",
-                    color = palette.muted, fontSize = 10.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-            }
-            item {
-                Text(
-                    if (fa) "پیام‌های خصوصی و کانال‌هایی که به آن‌ها می‌پیوندی، با جدیدترین پیام در بالای فهرست نمایش داده می‌شوند."
-                    else "Private chats and joined channels will appear here, ordered by the newest activity.",
+                    if (fa) "دریافت پیام‌ها انجام نشد؛ اتصال و مهاجرت دیتابیس را بررسی کن."
+                    else "Inbox could not be loaded. Check connection and database migration.",
                     color = palette.muted,
-                    fontSize = 11.sp,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
             }
         }
