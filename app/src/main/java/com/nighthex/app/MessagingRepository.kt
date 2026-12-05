@@ -298,6 +298,34 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun uploadChatAttachment(token: String, userId: String, bytes: ByteArray, mime: String, fileName: String): RepositoryResult<String> {
+        if (bytes.isEmpty()) return RepositoryResult(error = "فایل خالی است.")
+        val extension = fileName.substringAfterLast('.', "bin").lowercase().take(8)
+        val objectPath = "${userId}_${java.util.UUID.randomUUID()}.${extension}"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL("${SupabaseConfig.URL}/storage/v1/object/nighthex-chat-media/${objectPath}")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 30000
+            conn.readTimeout = 60000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", mime)
+            conn.setRequestProperty("x-upsert", "false")
+            conn.outputStream.use { it.write(bytes) }
+            val code = conn.responseCode
+            if (code in 200..299) RepositoryResult(value = objectPath)
+            else RepositoryResult(error = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "Upload failed ($code).")
+        } catch (e: Exception) {
+            RepositoryResult(error = e.message ?: "Upload failed.")
+        } finally { conn?.disconnect() }
+    }
+
+    fun authenticatedAttachmentUrl(path: String): String =
+        "${SupabaseConfig.URL}/storage/v1/object/authenticated/nighthex-chat-media/${path}"
+
     fun createGroupConversation(
         token: String,
         title: String,
