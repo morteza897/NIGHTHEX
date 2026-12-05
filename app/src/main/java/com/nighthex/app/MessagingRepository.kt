@@ -311,6 +311,13 @@ object MessagingRepository {
         }
     }
 
+    fun adminDeleteMainChannelPost(token: String, messageId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/admin_delete_nighthex_post", token, "POST",
+            JSONObject().put("target_post_id", messageId))
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun editMessage(
         token: String,
         itemType: String,
