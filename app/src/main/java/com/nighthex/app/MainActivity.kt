@@ -584,7 +584,7 @@ private fun InboxScreen(
             .filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }
             .sortedByDescending { it.lastActivity }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             if (otherItems.isEmpty()) {
