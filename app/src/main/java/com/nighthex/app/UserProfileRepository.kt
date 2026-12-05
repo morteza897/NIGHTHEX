@@ -159,11 +159,6 @@ object UserProfileRepository {
     }
 
 
-    fun adminSetMemberDisplayName(accessToken: String, username: String, displayName: String): Boolean =
-        callAdminRpc("admin_set_member_display_name",
-            JSONObject().put("target_username", username.trim()).put("new_display_name", displayName.trim()),
-            accessToken)
-
     fun adminKickMember(accessToken: String, username: String, reason: String): Boolean =
         callAdminRpc("admin_kick_nighthex_member",
             JSONObject().put("target_username", username.trim())
