@@ -78,7 +78,11 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
-        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", false))
+        val secureUnlockAvailable = BiometricManager.from(this).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", secureUnlockAvailable))
         var appLocked by mutableStateOf(appLockEnabled)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         val deviceId = androidId?.takeIf { it.isNotBlank() }?.let {
