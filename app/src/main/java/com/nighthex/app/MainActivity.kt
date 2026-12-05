@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putString("theme", it).apply()
                 },
                 isAuthenticated = authState.authenticated,
+                accessBlocked = authState.accessBlocked,
+                blockReason = authState.blockReason,
                 onAuthenticated = {},
                 authViewModel = authViewModel,
                 accessToken = authState.accessToken.orEmpty(),
@@ -120,6 +122,8 @@ fun NighthexApp(
     selectedTheme: String,
     onThemeChange: (String) -> Unit,
     isAuthenticated: Boolean,
+    accessBlocked: Boolean,
+    blockReason: String?,
     onAuthenticated: () -> Unit,
     authViewModel: AuthViewModel,
     accessToken: String,
@@ -141,7 +145,27 @@ fun NighthexApp(
                 onSurface = Color.White
             )
         ) {
-            if (!isAuthenticated) {
+            if (accessBlocked) {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(palette.background)
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("NIGHTHEX", color = palette.accent, fontSize = 26.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        if (fa) "دسترسی به برنامه توسط مدیر بسته شده است"
+                        else "Access to this app has been disabled by the administrator",
+                        color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold
+                    )
+                    if (!blockReason.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(blockReason, color = palette.muted, fontSize = 13.sp)
+                    }
+                }
+            } else if (!isAuthenticated) {
                 AuthScreen(
                     onAuthenticated = onAuthenticated,
                     authViewModel = authViewModel,
