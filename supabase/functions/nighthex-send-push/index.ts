@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: post, error: postError } = await admin
     .from("channel_posts")
-    .select("id,author_id,body,channel_id,channels(name)")
+    .select("id,author_id,body,attachment_name,channel_id,channels(name)")
     .eq("id", postId)
     .is("deleted_at", null)
     .maybeSingle();
