@@ -213,11 +213,14 @@ object MessagingRepository {
     fun sendMainChannelPost(
         token: String,
         authorId: String,
-        body: String
+        body: String,
+        attachmentPath: String? = null,
+        attachmentMime: String? = null,
+        attachmentName: String? = null
     ): RepositoryResult<Boolean> {
         val channel = mainChannelId(token)
         val id = channel.value ?: return RepositoryResult(error = channel.error)
-        return sendChannelPost(token, id, authorId, body)
+        return sendChannelPost(token, id, authorId, body, attachmentPath, attachmentMime, attachmentName)
     }
 
     fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
@@ -298,9 +301,17 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
-    fun uploadChatAttachment(token: String, userId: String, bytes: ByteArray, mime: String, fileName: String): RepositoryResult<String> {
-        if (bytes.isEmpty()) return RepositoryResult(error = "فایل خالی است.")
-        val extension = fileName.substringAfterLast('.', "bin").lowercase().take(8)
+    fun uploadChatAttachment(
+        token: String,
+        userId: String,
+        input: java.io.InputStream,
+        contentLength: Long,
+        mime: String,
+        fileName: String
+    ): RepositoryResult<String> {
+        if (contentLength == 0L) return RepositoryResult(error = "فایل خالی است.")
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "attachment.bin" }
+        val extension = safeName.substringAfterLast('.', "bin").lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
         val objectPath = "${userId}_${java.util.UUID.randomUUID()}.${extension}"
         var conn: HttpURLConnection? = null
         return try {
@@ -308,20 +319,38 @@ object MessagingRepository {
                 .openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.connectTimeout = 30000
-            conn.readTimeout = 60000
+            conn.readTimeout = 120000
             conn.doOutput = true
+            conn.setChunkedStreamingMode(64 * 1024)
             conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             conn.setRequestProperty("Authorization", "Bearer $token")
-            conn.setRequestProperty("Content-Type", mime)
+            conn.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
             conn.setRequestProperty("x-upsert", "false")
-            conn.outputStream.use { it.write(bytes) }
+            conn.outputStream.use { output -> input.use { it.copyTo(output, 64 * 1024) } }
             val code = conn.responseCode
             if (code in 200..299) RepositoryResult(value = objectPath)
             else RepositoryResult(error = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "Upload failed ($code).")
         } catch (e: Exception) {
+            runCatching { input.close() }
             RepositoryResult(error = e.message ?: "Upload failed.")
         } finally { conn?.disconnect() }
     }
+
+    fun createChatAttachmentSignedUrl(token: String, path: String): RepositoryResult<String> {
+        val payload = JSONObject().put("expiresIn", 900)
+        val result = request("storage/v1/object/sign/nighthex-chat-media/${encodedPath(path)}", token, "POST", payload)
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val signed = JSONObject(raw).optString("signedURL")
+            if (signed.isBlank()) RepositoryResult(error = "Signed file link was not returned.")
+            else RepositoryResult(value = if (signed.startsWith("http")) signed else "${SupabaseConfig.URL}/storage/v1$signed")
+        } catch (_: Exception) {
+            RepositoryResult(error = "Signed file link could not be read.")
+        }
+    }
+
+    private fun encodedPath(path: String): String =
+        path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 
     fun authenticatedAttachmentUrl(path: String): String =
         "${SupabaseConfig.URL}/storage/v1/object/authenticated/nighthex-chat-media/${path}"
