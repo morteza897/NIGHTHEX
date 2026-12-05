@@ -1070,6 +1070,9 @@ private fun SettingsScreen(
     var moderationReason by remember { mutableStateOf("") }
     var moderationStatus by remember { mutableStateOf("") }
     var moderationLoading by remember { mutableStateOf(false) }
+    var managementExpanded by remember { mutableStateOf(false) }
+    var adminMembers by remember { mutableStateOf<List<AdminMember>>(emptyList()) }
+    var adminMembersLoading by remember { mutableStateOf(false) }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
     LaunchedEffect(accessToken, userId) {
@@ -1194,72 +1197,127 @@ private fun SettingsScreen(
         }
 
         if (isAdmin) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                    .background(palette.surface, RoundedCornerShape(14.dp)).padding(14.dp)
+            SettingsRow(
+                if (fa) "مدیریت" else "Administration",
+                if (fa) "مرکز فرماندهی اعضا و دسترسی‌ها" else "Member command center and access controls",
+                "⌘", palette
             ) {
-                Text(if (fa) "مدیریت اعضا" else "Member administration",
-                    color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = moderationUsername,
-                    onValueChange = { moderationUsername = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(if (fa) "شناسه کاربری عضو" else "Member username") }
-                )
-                OutlinedTextField(
-                    value = moderationReason,
-                    onValueChange = { moderationReason = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "دلیل اخراج (اختیاری)" else "Kick reason (optional)") }
-                )
-                OutlinedButton(
-                    enabled = !moderationLoading && moderationUsername.isNotBlank(),
-                    onClick = { scope.launch {
-                        moderationLoading = true
-                        val kicked = withContext(Dispatchers.IO) {
-                            UserProfileRepository.adminKickMember(accessToken, moderationUsername, moderationReason)
-                        }
-                        moderationStatus = if (kicked) {
-                            if (fa) "عضو از کانال NIGHTHEX اخراج شد." else "Member removed from NIGHTHEX."
-                        } else if (fa) "اخراج انجام نشد؛ شناسه را بررسی کن." else "Could not remove member; check the username."
-                        moderationLoading = false
-                    } },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (fa) "اخراج از کانال NIGHTHEX" else "Remove from NIGHTHEX") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = !moderationLoading && moderationUsername.isNotBlank(),
-                        onClick = { scope.launch {
-                            moderationLoading = true
-                            val result = withContext(Dispatchers.IO) {
-                                MessagingRepository.setMemberBlocked(accessToken, moderationUsername, true, moderationReason)
-                            }
-                            moderationStatus = if (result.isSuccess) {
-                                if (fa) "دسترسی عضو بسته شد." else "Member access blocked."
-                            } else result.error.orEmpty()
-                            moderationLoading = false
-                        } },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        modifier = Modifier.weight(1f)
-                    ) { Text(if (fa) "مسدودسازی کامل" else "Block app access") }
-                    OutlinedButton(
-                        enabled = !moderationLoading && moderationUsername.isNotBlank(),
-                        onClick = { scope.launch {
-                            moderationLoading = true
-                            val result = withContext(Dispatchers.IO) {
-                                MessagingRepository.setMemberBlocked(accessToken, moderationUsername, false, "")
-                            }
-                            moderationStatus = if (result.isSuccess) {
-                                if (fa) "دسترسی عضو باز شد." else "Member access restored."
-                            } else result.error.orEmpty()
-                            moderationLoading = false
-                        } },
-                        modifier = Modifier.weight(1f)
-                    ) { Text(if (fa) "رفع مسدودی" else "Unblock") }
+                managementExpanded = !managementExpanded
+                if (managementExpanded) scope.launch {
+                    adminMembersLoading = true
+                    val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                    adminMembers = result.value.orEmpty()
+                    moderationStatus = result.error.orEmpty()
+                    adminMembersLoading = false
                 }
-                if (moderationStatus.isNotBlank()) Text(moderationStatus, color = palette.muted, fontSize = 10.sp)
+            }
+            if (managementExpanded) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .background(palette.surface, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (fa) "مرکز فرماندهی NIGHTHEX" else "NIGHTHEX Command Center",
+                            color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.weight(1f))
+                        Text(if (fa) "اعضا: ${adminMembers.size}" else "Members: ${adminMembers.size}",
+                            color = palette.muted, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (fa) "این بخش فقط برای حساب مدیریتی تأییدشده باز است. با مسدودسازی کامل، ورود بعدی عضو با پیام بسته‌شدن برنامه متوقف می‌شود."
+                        else "Only the approved administrator account can access this area. Blocking app access stops the member's next sign-in and displays the administrator notice.",
+                        color = palette.muted, fontSize = 10.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = moderationReason,
+                        onValueChange = { moderationReason = it.take(240) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (fa) "دلیل اقدام مدیریتی (اختیاری)" else "Reason for admin action (optional)") },
+                        maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (fa) "فهرست اعضا" else "Member directory", color = Color.White,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (adminMembersLoading) "…" else "↻", color = palette.accent,
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    adminMembersLoading = true
+                                    val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                                    adminMembers = result.value.orEmpty()
+                                    moderationStatus = result.error.orEmpty()
+                                    adminMembersLoading = false
+                                }
+                            }.padding(8.dp), fontSize = 20.sp)
+                    }
+                    if (adminMembersLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
+                    if (adminMembers.isEmpty() && !adminMembersLoading) {
+                        Text(moderationStatus.ifBlank {
+                            if (fa) "هنوز عضو دیگری ثبت نشده است." else "No other members have registered yet."
+                        }, color = palette.muted, fontSize = 11.sp)
+                    }
+                    adminMembers.forEach { member ->
+                        Spacer(Modifier.height(9.dp))
+                        Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(10.dp)).padding(10.dp)) {
+                            Text(member.displayName.ifBlank { member.username.ifBlank { "NIGHTHEX member" } },
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("@${member.username}", color = palette.muted, fontSize = 10.sp)
+                            Text(
+                                if (member.isBlocked) {
+                                    if (fa) "دسترسی برنامه مسدود" else "App access blocked"
+                                } else if (member.isRemovedFromChannel) {
+                                    if (fa) "اخراج از کانال" else "Removed from channel"
+                                } else if (fa) "فعال" else "Active",
+                                color = if (member.isBlocked || member.isRemovedFromChannel) Color(0xFFFF737B) else palette.accent,
+                                fontSize = 10.sp)
+                            if (!member.blockReason.isNullOrBlank()) Text(member.blockReason, color = palette.muted, fontSize = 10.sp)
+                            Spacer(Modifier.height(7.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Button(enabled = !moderationLoading, modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    onClick = { scope.launch {
+                                        moderationLoading = true
+                                        val result = withContext(Dispatchers.IO) {
+                                            MessagingRepository.setMemberBlocked(accessToken, member.username, !member.isBlocked, moderationReason)
+                                        }
+                                        moderationStatus = if (result.isSuccess) {
+                                            if (fa) { if (member.isBlocked) "دسترسی عضو باز شد." else "دسترسی برنامه عضو بسته شد." }
+                                            else { if (member.isBlocked) "Member access restored." else "Member app access blocked." }
+                                        } else result.error.orEmpty()
+                                        val refreshed = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                                        adminMembers = refreshed.value.orEmpty()
+                                        moderationLoading = false
+                                    } }) {
+                                    Text(if (member.isBlocked) {
+                                        if (fa) "رفع مسدودی" else "Unblock app"
+                                    } else {
+                                        if (fa) "بستن برنامه" else "Block app"
+                                    }, fontSize = 10.sp)
+                                }
+                                OutlinedButton(enabled = !moderationLoading && !member.isRemovedFromChannel,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { scope.launch {
+                                        moderationLoading = true
+                                        val kicked = withContext(Dispatchers.IO) {
+                                            UserProfileRepository.adminKickMember(accessToken, member.username, moderationReason)
+                                        }
+                                        moderationStatus = if (kicked) {
+                                            if (fa) "عضو از کانال NIGHTHEX اخراج شد." else "Member removed from NIGHTHEX."
+                                        } else if (fa) "اخراج انجام نشد." else "Could not remove member."
+                                        val refreshed = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                                        adminMembers = refreshed.value.orEmpty()
+                                        moderationLoading = false
+                                    } }) {
+                                    Text(if (member.isRemovedFromChannel) {
+                                        if (fa) "اخراج‌شده" else "Removed"
+                                    } else {
+                                        if (fa) "اخراج از کانال" else "Remove from channel"
+                                    }, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (moderationStatus.isNotBlank() && adminMembers.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(moderationStatus, color = palette.muted, fontSize = 10.sp)
+                    }
+                }
             }
         }
 
