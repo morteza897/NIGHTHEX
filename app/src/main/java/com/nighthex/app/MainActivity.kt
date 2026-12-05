@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -62,8 +63,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
-        val deviceId = prefs.getString("device_id", null)
-            ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+        val deviceId = androidId?.takeIf { it.isNotBlank() }?.let {
+            UUID.nameUUIDFromBytes(("NIGHTHEX:" + it).toByteArray()).toString()
+        } ?: (prefs.getString("device_id", null)
+            ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() })
         setContent {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.state.collectAsState()
