@@ -829,6 +829,9 @@ private fun ConversationScreen(
             result.value?.let { rows.clear(); rows.addAll(it) }
             status = result.error.orEmpty()
             while (true) {
+                if (entry.type == "main") {
+                    withContext(Dispatchers.IO) { MessagingRepository.markNighthexRead(accessToken) }
+                }
                 delay(7000)
                 val refreshed = withContext(Dispatchers.IO) {
                     when (entry.type) {
