@@ -22,7 +22,7 @@ $$;
 
 -- Consolidate any duplicate reserved channels created before this migration.
 -- Keep the oldest channel, preserve its members and posts, and remove duplicates.
-do $
+do $$
 declare
     canonical_id uuid;
     duplicate record;
@@ -53,7 +53,7 @@ begin
         end loop;
     end if;
 end;
-$;
+$$;
 
 -- If the earlier foundation has already been applied, normalize the shared
 -- channel's ownership and membership without deleting its posts or members.
@@ -149,7 +149,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
     caller_id uuid := (select auth.uid());
     recipient_id uuid;
@@ -191,7 +191,7 @@ begin
 
     return true;
 end;
-$;
+$$;
 
 revoke all on function public.invite_to_channel(uuid, text) from public, anon;
 grant execute on function public.invite_to_channel(uuid, text) to authenticated;
