@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putString("theme", it).apply()
                 },
                 isAuthenticated = authState.authenticated,
+                isAdmin = authState.isAdmin,
                 accessBlocked = authState.accessBlocked,
                 blockReason = authState.blockReason,
                 onAuthenticated = {},
@@ -122,6 +123,7 @@ fun NighthexApp(
     selectedTheme: String,
     onThemeChange: (String) -> Unit,
     isAuthenticated: Boolean,
+    isAdmin: Boolean,
     accessBlocked: Boolean,
     blockReason: String?,
     onAuthenticated: () -> Unit,
@@ -206,7 +208,8 @@ private fun MessagingShell(
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
     accessToken: String,
-    userId: String
+    userId: String,
+    isAdmin: Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -318,7 +321,8 @@ private fun MessagingShell(
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
                     accessToken = accessToken,
-                    userId = userId
+                    userId = userId,
+                    isAdmin = isAdmin
                 )
             }
         }
@@ -830,7 +834,8 @@ private fun SettingsScreen(
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
     accessToken: String,
-    userId: String
+    userId: String,
+    isAdmin: Boolean
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -848,6 +853,10 @@ private fun SettingsScreen(
     var profileLoading by remember { mutableStateOf(true) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileStatus by remember { mutableStateOf("") }
+    var moderationUsername by remember { mutableStateOf("") }
+    var moderationReason by remember { mutableStateOf("") }
+    var moderationStatus by remember { mutableStateOf("") }
+    var moderationLoading by remember { mutableStateOf(false) }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
     LaunchedEffect(accessToken, userId) {
@@ -965,6 +974,62 @@ private fun SettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
             ) { Text(if (profileSaving) "…" else if (fa) "ذخیره حساب" else "Save profile") }
             if (profileStatus.isNotBlank()) Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+        }
+
+        if (isAdmin) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .background(palette.surface, RoundedCornerShape(14.dp)).padding(14.dp)
+            ) {
+                Text(if (fa) "مدیریت اعضا" else "Member administration",
+                    color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = moderationUsername,
+                    onValueChange = { moderationUsername = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(if (fa) "شناسه کاربری عضو" else "Member username") }
+                )
+                OutlinedTextField(
+                    value = moderationReason,
+                    onValueChange = { moderationReason = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "دلیل مسدودسازی (اختیاری)" else "Reason (optional)") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !moderationLoading && moderationUsername.isNotBlank(),
+                        onClick = { scope.launch {
+                            moderationLoading = true
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.setMemberBlocked(accessToken, moderationUsername, true, moderationReason)
+                            }
+                            moderationStatus = if (result.isSuccess) {
+                                if (fa) "دسترسی عضو بسته شد." else "Member access blocked."
+                            } else result.error.orEmpty()
+                            moderationLoading = false
+                        } },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (fa) "مسدودسازی کامل" else "Block app access") }
+                    OutlinedButton(
+                        enabled = !moderationLoading && moderationUsername.isNotBlank(),
+                        onClick = { scope.launch {
+                            moderationLoading = true
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.setMemberBlocked(accessToken, moderationUsername, false, "")
+                            }
+                            moderationStatus = if (result.isSuccess) {
+                                if (fa) "دسترسی عضو باز شد." else "Member access restored."
+                            } else result.error.orEmpty()
+                            moderationLoading = false
+                        } },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (fa) "رفع مسدودی" else "Unblock") }
+                }
+                if (moderationStatus.isNotBlank()) Text(moderationStatus, color = palette.muted, fontSize = 10.sp)
+            }
         }
 
         SettingsRow(
