@@ -1,63 +1,37 @@
 # NIGHTHEX
 
-Android messaging app with Persian and English UI, a matte dark interface, and a secure Supabase-backed foundation.
+Private Android messaging app for the NIGHTHEX member community.
 
-## Current development status
+## Product scope
 
-The first half of the application foundation is in place:
+- Android app package: `com.nighthex.app`; minimum Android version: 8.0 (API 26).
+- Persian (RTL) and English (LTR) interface.
+- Matte black and deep-blue default theme, plus Hacker, Tactical, and Royal themes.
+- One private shared member channel named **NIGHTHEX**, automatically joined after successful account creation.
+- A personal **Saved Messages** area, private to the current account.
+- Owner-only member management, account blocking, channel removal, and moderation of posts in the shared channel.
+- No direct/group conversations or additional channel creation in the current agreed product scope.
+- Chat attachments use the private `nighthex-chat-media` Supabase Storage bucket and member-scoped access policies.
+- Daily Tehran-time cleanup of chat content and chat media, with scheduled retries.
+- App lock, encrypted refresh-token storage using Android Keystore, two-device account limit, and device-session revocation.
+- Unread-count tracking and message refresh polling.
+- FCM Android client integration and per-device push-token registration are present. Actual server-side FCM dispatch is not yet active; it requires a Firebase service-account credential and a secured Supabase dispatch function/trigger.
 
-- Kotlin + Jetpack Compose Android application.
-- Four selectable themes (Future default, Hacker, Tactical, Royal), with the choice persisted on device.
-- Persian RTL and English LTR layout.
-- Supabase email/password authentication and account language preference.
-- Encrypted refresh-token storage using Android Keystore.
-- Unified inbox projection for the current user's conversations and joined channels, ordered by latest activity.
-- Platform-wide NATHEX main channel schema and message repository.
-- Direct conversation creation by a member username.
-- Channel creation and owner-authorized member invitations.
-- Separate conversation screens with message loading and sending.
-- Inbox refresh polling and conversation refresh polling (not push/realtime delivery).
-- Saved Messages stored locally with AES-GCM encryption backed by Android Keystore.
-- Unit tests for authentication validation and CI compilation checks.
+## Backend
 
-This is an approximately 50% development milestone, not a finished messaging product. Several end-to-end integrations and device tests remain.
+Supabase project contains the messaging, membership, moderation, device-session, attachment, cleanup, read-cursor, and push-token schema. Service-role credentials are server-side only and must never be included in the Android app or committed to this repository.
 
-## Supabase setup
+The private chat-media bucket is separate from the optional personal cloud-file feature. The current Supabase Free storage allowance is shared project capacity; the desired 10 GiB per-member allocation is a target, not guaranteed available capacity. Disabled external providers must not be counted as usable storage.
 
-Run the SQL files in supabase/migrations/ in numeric order from the Supabase SQL Editor:
+## Validation status
 
-1. 0001_user_profiles.sql
-2. 0002_messaging_foundation.sql
-3. 0003_owner_controls_and_account_blocks.sql
-4. 0004_unified_inbox.sql
-5. 0005_nathex_main_channel.sql
-6. 0006_member_usernames.sql
+GitHub Actions validates Kotlin compilation and JVM unit tests. A passing CI run does not replace:
+- real sign-up, email confirmation, and sign-in tests;
+- two-account and two-device messaging/moderation tests;
+- attachment upload, download, and midnight cleanup tests;
+- push delivery tests on Android 9+ and Android 13+;
+- physical-device checks for biometric/device-credential lock and notification behavior.
 
-Migrations 0004–0006 add the authenticated unified inbox, the platform-wide NATHEX channel, and stable shareable member usernames. The Android messaging calls will not work against a Supabase project until all required migrations have been applied successfully.
+Android notification permission is requested at runtime only on Android 13+. Android 9–12 use the platform's normal notification settings.
 
-After creating the first NIGHTHEX account, appoint the application owner by inserting that account's Auth user UUID in the SQL Editor:
-
-    insert into public.app_admins (user_id)
-    values ('YOUR_AUTH_USER_UUID')
-    on conflict (user_id) do nothing;
-
-Replace the placeholder with the UUID from Supabase Authentication → Users. Never put an owner flag or a Supabase service-role key in the Android app.
-
-Application owners can block or unblock accounts through the admin_set_user_blocked database function. Owner status does not grant access to private conversation messages or private channel posts. Private content remains limited to its members. The NATHEX main channel is a separate platform-wide channel for authenticated, active accounts.
-
-## Current limitations
-
-- Inbox and conversation refresh currently use polling; Supabase Realtime subscriptions and push notifications are not yet implemented.
-- Member discovery currently starts a direct chat by exact username; a full searchable contacts directory is not yet complete.
-- Channel creation and invitation UI is connected to the repository layer, but requires the migrations above and real multi-account testing.
-- Media uploads, voice/video calls, message reactions, delivery/read receipts, advanced moderation, and production-grade notification handling remain unfinished.
-- Saved Messages are encrypted on the current device; cloud sync and backup are not implemented.
-- No final APK has been generated. APK packaging remains reserved for the end of the project.
-
-## Build validation
-
-GitHub Actions runs JVM unit tests and Kotlin compilation on pushes to main. A passing result validates compilation and tests; it does not prove that Supabase migrations have been applied or that the app has passed physical-device and multi-account testing.
-
-## Coordinated feature activation
-
-The remaining capabilities will be reviewed and activated together near the end of development. Until then, work focuses on implementation foundations, security policies, validation, and documentation. No unfinished feature should be described as production-ready before end-to-end and security checks are complete.
+**No APK has been generated.** APK packaging is intentionally reserved for the final release step after the integrated feature set and device tests are complete.
