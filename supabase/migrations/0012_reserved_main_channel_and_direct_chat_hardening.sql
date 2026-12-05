@@ -20,6 +20,41 @@ begin
 end;
 $$;
 
+-- Consolidate any duplicate reserved channels created before this migration.
+-- Keep the oldest channel, preserve its members and posts, and remove duplicates.
+do $
+declare
+    canonical_id uuid;
+    duplicate record;
+begin
+    select id into canonical_id
+    from public.channels
+    where lower(name) = 'nathex'
+    order by created_at, id
+    limit 1;
+
+    if canonical_id is not null then
+        for duplicate in
+            select id from public.channels
+            where lower(name) = 'nathex' and id <> canonical_id
+        loop
+            insert into public.channel_members (channel_id, user_id, member_role)
+            select canonical_id, user_id, 'member'
+            from public.channel_members
+            where channel_id = duplicate.id
+            on conflict (channel_id, user_id) do update
+              set member_role = 'member';
+
+            update public.channel_posts
+            set channel_id = canonical_id
+            where channel_id = duplicate.id;
+
+            delete from public.channels where id = duplicate.id;
+        end loop;
+    end if;
+end;
+$;
+
 -- If the earlier foundation has already been applied, normalize the shared
 -- channel's ownership and membership without deleting its posts or members.
 update public.channels
