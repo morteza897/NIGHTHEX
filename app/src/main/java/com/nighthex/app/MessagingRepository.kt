@@ -22,6 +22,8 @@ data class ChatMessage(
     val createdAt: String
 )
 
+data class AccountAccess(val isBlocked: Boolean, val blockReason: String?, val isAdmin: Boolean)
+
 data class RepositoryResult<T>(
     val value: T? = null,
     val error: String? = null
@@ -76,6 +78,23 @@ object MessagingRepository {
             RepositoryResult(error = e.message ?: "Network request failed.")
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    fun loadAccountAccess(token: String): RepositoryResult<AccountAccess> {
+        val result = request("rpc/get_my_account_access", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) return RepositoryResult(error = "Account access could not be verified.")
+            val row = rows.getJSONObject(0)
+            RepositoryResult(value = AccountAccess(
+                isBlocked = row.optBoolean("is_blocked"),
+                blockReason = row.optString("block_reason").takeIf { it.isNotBlank() && it != "null" },
+                isAdmin = row.optBoolean("is_admin")
+            ))
+        } catch (_: Exception) {
+            RepositoryResult(error = "Account access response could not be read.")
         }
     }
 
