@@ -51,22 +51,7 @@ class AuthViewModel : ViewModel() {
                 if (access.value?.isBlocked == true) {
                     _state.value = AuthState(
                         accessBlocked = true,
-                        blockReason = access.value.blockReason,
-                        message = "Access to NIGHTHEX has been disabled by the administrator."
-                    )
-                    return@launch
-                }
-                val access = withContext(Dispatchers.IO) {
-                    MessagingRepository.loadAccountAccess(token)
-                }
-                if (!access.isSuccess) {
-                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
-                    return@launch
-                }
-                if (access.value?.isBlocked == true) {
-                    _state.value = AuthState(
-                        accessBlocked = true,
-                        blockReason = access.value.blockReason,
+                        blockReason = access.value?.blockReason,
                         message = "Access to NIGHTHEX has been disabled by the administrator."
                     )
                     return@launch
@@ -152,6 +137,21 @@ class AuthViewModel : ViewModel() {
                 val userId = result.userId
                 if (token.isNullOrBlank() || userId.isNullOrBlank()) {
                     _state.value = AuthState(message = "Login succeeded but user session data is missing.")
+                    return@launch
+                }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (!access.isSuccess) {
+                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
+                    return@launch
+                }
+                if (access.value?.isBlocked == true) {
+                    _state.value = AuthState(
+                        accessBlocked = true,
+                        blockReason = access.value.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator."
+                    )
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
