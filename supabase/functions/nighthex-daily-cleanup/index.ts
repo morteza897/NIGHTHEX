@@ -27,8 +27,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Cleanup service is not configured" }, 503);
   }
 
-  // The token is stored only in Supabase Vault and is checked against a
-  // SHA-256 hash in a private table. No service-role key leaves this function.
   const verification = await fetch(
     `${supabaseUrl}/rest/v1/rpc/verify_nighthex_cleanup_token`,
     {
@@ -46,13 +44,12 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unauthorized" }, 401);
   }
 
-  const tehranNow = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Tehran" }),
-  );
-  const tehranMidnight = new Date(tehranNow);
-  tehranMidnight.setHours(0, 0, 0, 0);
+  // Tehran has a fixed UTC+03:30 offset. The database schedule invokes this
+  // function at 20:30 UTC, the start of the new Tehran calendar day.
+  const tehranNow = new Date(Date.now() + 3.5 * 60 * 60 * 1000);
+  tehranNow.setUTCHours(0, 0, 0, 0);
   const cutoffIso = new Date(
-    tehranMidnight.getTime() - 3.5 * 60 * 60 * 1000,
+    tehranNow.getTime() - 3.5 * 60 * 60 * 1000,
   ).toISOString();
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -63,6 +60,7 @@ Deno.serve(async (req: Request) => {
   const expiredPaths: string[] = [];
   const pageSize = 1000;
   let offset = 0;
+  let scanned = 0;
 
   // Chat-media object names are flat and begin with the owner's UUID plus "_".
   // Unknown timestamps are retained rather than risking deletion of new files.
@@ -75,6 +73,7 @@ Deno.serve(async (req: Request) => {
 
     if (error) return json({ error: "Storage listing failed", detail: error.message }, 502);
     const entries = data ?? [];
+    scanned += entries.length;
 
     for (const entry of entries) {
       if (!entry.name || entry.id == null) continue;
@@ -104,12 +103,5 @@ Deno.serve(async (req: Request) => {
     deleted += data?.length ?? batch.length;
   }
 
-  return json({
-    ok: true,
-    bucket,
-    cutoff: cutoffIso,
-    scanned: offset + Math.min(pageSize, 0),
-    deleted,
-    timezone: "Asia/Tehran",
-  });
+  return json({ ok: true, bucket, cutoff: cutoffIso, scanned, deleted, timezone: "Asia/Tehran" });
 });
