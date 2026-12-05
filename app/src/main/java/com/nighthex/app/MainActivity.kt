@@ -94,6 +94,11 @@ class MainActivity : FragmentActivity() {
         setContent {
             val authViewModel: AuthViewModel = viewModel()
             val authState by authViewModel.state.collectAsState()
+            LaunchedEffect(authState.authenticated, authState.accessBlocked) {
+                if (!authState.authenticated || authState.accessBlocked) {
+                    stopService(Intent(this@MainActivity, NighthexNtfyService::class.java))
+                }
+            }
             LaunchedEffect(Unit) {
                 SessionStore.read(this@MainActivity)?.let { authViewModel.restoreSession(it, deviceId) }
             }
