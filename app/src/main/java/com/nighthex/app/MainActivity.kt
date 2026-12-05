@@ -1249,8 +1249,8 @@ private fun SettingsScreen(
                     )
                     LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
                     Text(
-                        if (fa) "ظرفیت واقعی متصل فعلی: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} گیگابایت مشترک برای همه اعضا"
-                        else "Currently connected physical capacity: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} GB shared by all members",
+                        if (fa) "سقف اسمی سرویس فعلی: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} گیگابایت؛ مشترک در کل سازمان"
+                        else "Current provider plan allowance: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} GB, shared across the organization",
                         color = palette.muted,
                         fontSize = 10.sp
                     )
@@ -1273,8 +1273,8 @@ private fun SettingsScreen(
                         )
                     }
                     Text(
-                        if (fa) "سهمیه ۱۰ گیگ برای هر حساب رزرو شده؛ فضای واقعی اضافه فقط پس از اتصال سرویس‌های بیشتر در دسترس خواهد بود."
-                        else "10 GB is allocated per account; additional physical capacity becomes available only after more storage providers are connected.",
+                        if (fa) "مصرف پروژه‌های دیگر سازمان هم می‌تواند از ظرفیت باقی‌مانده کم کند. سهمیه ۱۰ گیگ هر نفر تا اتصال فضای بیشتر، کاملاً قابل استفاده نیست."
+                        else "Other projects in the organization may also consume this allowance. The full 10 GB per account is not usable until more storage providers are connected.",
                         color = palette.muted,
                         fontSize = 10.sp
                     )
