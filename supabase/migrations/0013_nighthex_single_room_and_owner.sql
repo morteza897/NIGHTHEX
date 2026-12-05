@@ -99,33 +99,12 @@ $$;
 revoke all on function public.get_main_channel_id() from public, anon;
 grant execute on function public.get_main_channel_id() to authenticated;
 
--- The owner is granted by verified account email on the server only.
--- No password is stored or compared here.
-create or replace function public.bootstrap_nighthex_owner()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-    if lower(coalesce(new.email, '')) = 'sfmorteza690@gmail.com' then
-        insert into public.app_admins (user_id)
-        values (new.id)
-        on conflict (user_id) do nothing;
-    end if;
-    return new;
-end;
-$$;
-
-drop trigger if exists on_auth_user_bootstrap_nighthex_owner on auth.users;
-create trigger on_auth_user_bootstrap_nighthex_owner
-after insert or update of email on auth.users
-for each row execute procedure public.bootstrap_nighthex_owner();
-
-insert into public.app_admins (user_id)
-select id from auth.users
-where lower(email) = 'sfmorteza690@gmail.com'
-on conflict (user_id) do nothing;
+-- Owner assignment is deliberately performed privately in Supabase SQL Editor,
+-- not embedded in this public source repository. After the owner account exists,
+-- run the following there, substituting the intended verified email:
+-- insert into public.app_admins (user_id)
+-- select id from auth.users where lower(email) = lower('OWNER_EMAIL')
+-- on conflict (user_id) do nothing;
 
 -- Safe, minimal account gate information for the signed-in user only.
 create or replace function public.get_my_account_access()
