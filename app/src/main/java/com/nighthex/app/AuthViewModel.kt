@@ -48,14 +48,6 @@ class AuthViewModel : ViewModel() {
                     return@launch
                 }
                 val token = refreshed.accessToken ?: return@launch
-                val registered = withContext(Dispatchers.IO) {
-                    MessagingRepository.registerCurrentDevice(token, deviceId)
-                }
-                if (!registered.isSuccess || registered.value != true) {
-                    _state.value = AuthState(message = registered.error
-                        ?: "This device is no longer authorized. Please sign in again.")
-                    return@launch
-                }
                 val access = withContext(Dispatchers.IO) {
                     MessagingRepository.loadAccountAccess(token)
                 }
@@ -65,15 +57,23 @@ class AuthViewModel : ViewModel() {
                         refreshToken = refreshed.refreshToken ?: refreshToken,
                         accessBlocked = true, blockReason = access.value?.blockReason,
                         message = "Access to NIGHTHEX has been disabled by the administrator.")
-                } else {
-                    _state.value = current.copy(
-                        accessToken = token,
-                        refreshToken = refreshed.refreshToken ?: refreshToken,
-                        isAdmin = access.value?.isAdmin == true,
-                        accessBlocked = false,
-                        blockReason = null
-                    )
+                    return@launch
                 }
+                val registered = withContext(Dispatchers.IO) {
+                    MessagingRepository.registerCurrentDevice(token, deviceId)
+                }
+                if (!registered.isSuccess || registered.value != true) {
+                    _state.value = AuthState(message = registered.error
+                        ?: "This device is no longer authorized. Please sign in again.")
+                    return@launch
+                }
+                _state.value = current.copy(
+                    accessToken = token,
+                    refreshToken = refreshed.refreshToken ?: refreshToken,
+                    isAdmin = access.value?.isAdmin == true,
+                    accessBlocked = false,
+                    blockReason = null
+                )
             } finally {
                 securityCheckRunning = false
             }
@@ -94,29 +94,27 @@ class AuthViewModel : ViewModel() {
                     _state.value = AuthState(message = "Session expired. Please sign in again.")
                     return@launch
                 }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (!access.isSuccess) {
+                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
+                    return@launch
+                }
+                if (access.value?.isBlocked == true) {
+                    _state.value = AuthState(
+                        accessBlocked = true,
+                        blockReason = access.value?.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator."
+                    )
+                    return@launch
+                }
                 val registeredDevice = withContext(Dispatchers.IO) {
                     MessagingRepository.registerCurrentDevice(token, deviceId)
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
                         ?: "This device is no longer authorized or the account has reached its two-device limit. Sign in again after freeing a slot.")
-                    return@launch
-                }
-                val access = withContext(Dispatchers.IO) {
-                    MessagingRepository.loadAccountAccess(token)
-                }
-                if (!access.isSuccess) {
-                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
-                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
-                    return@launch
-                }
-                if (access.value?.isBlocked == true) {
-                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
-                    _state.value = AuthState(
-                        accessBlocked = true,
-                        blockReason = access.value?.blockReason,
-                        message = "Access to NIGHTHEX has been disabled by the administrator."
-                    )
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
@@ -204,29 +202,27 @@ class AuthViewModel : ViewModel() {
                     _state.value = AuthState(message = "Login succeeded but user session data is missing.")
                     return@launch
                 }
+                val access = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadAccountAccess(token)
+                }
+                if (!access.isSuccess) {
+                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
+                    return@launch
+                }
+                if (access.value?.isBlocked == true) {
+                    _state.value = AuthState(
+                        accessBlocked = true,
+                        blockReason = access.value.blockReason,
+                        message = "Access to NIGHTHEX has been disabled by the administrator."
+                    )
+                    return@launch
+                }
                 val registeredDevice = withContext(Dispatchers.IO) {
                     MessagingRepository.registerCurrentDevice(token, deviceId, reauth = true)
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
                         ?: "This account is already active on two devices. Sign out from one device first.")
-                    return@launch
-                }
-                val access = withContext(Dispatchers.IO) {
-                    MessagingRepository.loadAccountAccess(token)
-                }
-                if (!access.isSuccess) {
-                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
-                    _state.value = AuthState(message = "Could not verify account access. Please try again.")
-                    return@launch
-                }
-                if (access.value?.isBlocked == true) {
-                    withContext(Dispatchers.IO) { MessagingRepository.releaseCurrentDevice(token, deviceId) }
-                    _state.value = AuthState(
-                        accessBlocked = true,
-                        blockReason = access.value.blockReason,
-                        message = "Access to NIGHTHEX has been disabled by the administrator."
-                    )
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
