@@ -98,6 +98,26 @@ object MessagingRepository {
         }
     }
 
+    fun setMemberBlocked(
+        token: String,
+        username: String,
+        blocked: Boolean,
+        reason: String
+    ): RepositoryResult<Boolean> {
+        if (username.isBlank()) return RepositoryResult(error = "Username is required.")
+        val result = request(
+            "rpc/admin_set_user_blocked_by_username",
+            token,
+            "POST",
+            JSONObject()
+                .put("target_username", username.trim())
+                .put("should_block", blocked)
+                .put("reason", reason.trim())
+        )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun loadInbox(token: String): RepositoryResult<List<InboxItem>> {
         val result = request("rpc/get_my_inbox", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
