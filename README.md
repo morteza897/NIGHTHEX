@@ -15,7 +15,7 @@ Private Android messaging app for the NIGHTHEX member community.
 - Daily Tehran-time cleanup of chat content and chat media, with scheduled retries.
 - App lock, encrypted refresh-token storage using Android Keystore, two-device account limit, and device-session revocation.
 - Unread-count tracking and message refresh polling.
-- FCM Android client integration, per-device push-token registration, a secured Supabase dispatch Edge Function, and an insert trigger for the NIGHTHEX channel are deployed. Actual delivery remains inactive until the Firebase service-account JSON is added as the Edge Function secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
+- Android ntfy notification streaming, per-device random topics, a secured Supabase dispatch Edge Function, and an insert trigger for the NIGHTHEX channel are integrated. Notifications intentionally contain only a generic new-message alert, never message text or sender identity.
 
 ## Backend
 
@@ -29,9 +29,19 @@ GitHub Actions validates Kotlin compilation and JVM unit tests. A passing CI run
 - real sign-up, email confirmation, and sign-in tests;
 - two-account and two-device messaging/moderation tests;
 - attachment upload, download, and midnight cleanup tests;
-- push delivery tests on Android 9+ and Android 13+;
+- ntfy notification delivery and long-running foreground-service tests on Android 9+ and Android 13+;
 - physical-device checks for biometric/device-credential lock and notification behavior.
 
 Android notification permission is requested at runtime only on Android 13+. Android 9–12 use the platform's normal notification settings.
 
 **No APK has been generated.** APK packaging is intentionally reserved for the final release step after the integrated feature set and device tests are complete.
+
+
+## Notification privacy and service limits
+
+- The hosted ntfy.sh service uses public topics; each NIGHTHEX device receives a cryptographically random 256-bit topic name, treated as a bearer secret.
+- The ntfy message is generic ("new message in NIGHTHEX") and contains no private chat text, sender name, user ID, or attachment details.
+- Topic names are encrypted at rest on Android with Android Keystore and are returned only to the authenticated device through a membership-checked RPC.
+- ntfy.sh free usage is rate-limited (currently documented at 250 published messages per day per visitor); this may be insufficient for a busy group or many devices. Reaching the hosted service limits can delay or block alerts.
+- The Android client uses a persistent remote-messaging foreground service for its direct ntfy stream. This displays an ongoing notification and may increase battery use. Device vendors (including Huawei/EMUI) may still stop background services; reliable delivery must be tested on physical devices.
+- ntfy.sh is a third-party notification relay. Topic names act as secrets, not server-enforced private ACLs. Do not treat this relay as an end-to-end encrypted channel.
