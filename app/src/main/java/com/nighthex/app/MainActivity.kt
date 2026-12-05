@@ -309,9 +309,11 @@ private fun MessagingShell(
     ) { }
     LaunchedEffect(accessToken, deviceId, appResumeCounter) {
         if (accessToken.isNotBlank()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
+            val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val notificationPrefs = context.getSharedPreferences("nighthex", 0)
+            if (!notificationGranted && !notificationPrefs.getBoolean("notification_permission_asked", false)) {
+                notificationPrefs.edit().putBoolean("notification_permission_asked", true).apply()
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
