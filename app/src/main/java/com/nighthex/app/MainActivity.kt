@@ -486,7 +486,7 @@ private fun AppLockScreen(
     val activity = LocalContext.current as? FragmentActivity
     var status by remember { mutableStateOf("") }
     var promptStarted by remember { mutableStateOf(false) }
-    val authenticate = remember(activity) {
+    val authenticate = remember(activity, onUnlocked) {
         {
             if (activity == null) {
                 status = if (fa) "امکان بازکردن قفل در این دستگاه وجود ندارد." else "Unlock is unavailable on this device."
