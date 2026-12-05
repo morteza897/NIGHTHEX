@@ -225,14 +225,10 @@ private fun MessagingShell(
                 ) {
                     val items = if (fa) listOf(
                         Triple("✉", "پیام‌ها", 0),
-                        Triple("👤", "مخاطبین", 1),
-                        Triple("▤", "کانال‌ها", 2),
-                        Triple("⚙", "تنظیمات", 3)
+                        Triple("⚙", "تنظیمات", 1)
                     ) else listOf(
                         Triple("✉", "Chats", 0),
-                        Triple("👤", "Contacts", 1),
-                        Triple("▤", "Channels", 2),
-                        Triple("⚙", "Settings", 3)
+                        Triple("⚙", "Settings", 1)
                     )
                     items.forEach { item ->
                         NavigationBarItem(
@@ -314,34 +310,7 @@ private fun MessagingShell(
                         )
                     }
                 )
-                selectedTab == 1 -> ContactsScreen(
-                    fa = fa,
-                    palette = palette,
-                    accessToken = accessToken,
-                    userId = userId,
-                    onConversationCreated = { id, username ->
-                        openedEntry = InboxEntry(id, username,
-                            if (fa) "گفت‌وگوی خصوصی" else "Private conversation",
-                            "●", updatedAt = 0L, type = "conversation")
-                    }
-                )
-                selectedTab == 2 -> ChannelsScreen(
-                    fa = fa,
-                    palette = palette,
-                    accessToken = accessToken,
-                    onOpenChannel = { item ->
-                        openedEntry = InboxEntry(item.id, item.title, item.preview,
-                            "▤", updatedAt = 0L, type = "channel")
-                    },
-                    onOpenMain = {
-                        openedEntry = InboxEntry(
-                            "nighthex", "NIGHTHEX",
-                            if (fa) "کانال اصلی اعضای برنامه" else "Main member channel",
-                            "N", updatedAt = 2L, type = "main"
-                        )
-                    }
-                )
-                else -> SettingsScreen(
+                selectedTab == 1 -> SettingsScreen(
                     fa = fa,
                     palette = palette,
                     selectedTheme = selectedTheme,
