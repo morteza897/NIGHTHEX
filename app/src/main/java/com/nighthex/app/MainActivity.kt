@@ -387,10 +387,12 @@ private fun MessagingShell(
                 ) {
                     val items = if (fa) listOf(
                         Triple("پیام‌ها", 0, Icons.Filled.Email),
-                        Triple("تنظیمات", 1, Icons.Filled.Settings)
+                        Triple("اعضا", 1, Icons.Filled.Person),
+                        Triple("تنظیمات", 2, Icons.Filled.Settings)
                     ) else listOf(
                         Triple("Chats", 0, Icons.Filled.Email),
-                        Triple("Settings", 1, Icons.Filled.Settings)
+                        Triple("Members", 1, Icons.Filled.Person),
+                        Triple("Settings", 2, Icons.Filled.Settings)
                     )
                     items.forEach { item ->
                         NavigationBarItem(
@@ -485,7 +487,12 @@ private fun MessagingShell(
                         )
                     }
                 )
-                selectedTab == 1 -> SettingsScreen(
+                selectedTab == 1 -> MemberDirectoryScreen(
+                    fa = fa,
+                    palette = palette,
+                    accessToken = accessToken
+                )
+                selectedTab == 2 -> SettingsScreen(
                     fa = fa,
                     palette = palette,
                     selectedTheme = selectedTheme,
@@ -702,6 +709,141 @@ private fun ErrorStatePanel(
         Text(message, color = palette.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
         TextButton(onClick = onRetry) {
             Text(if (fa) "تلاش دوباره" else "Try again", color = palette.accent)
+        }
+    }
+}
+
+@Composable
+private fun MemberDirectoryScreen(
+    fa: Boolean,
+    palette: NightTheme,
+    accessToken: String
+) {
+    var members by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
+    var search by remember { mutableStateOf("") }
+
+    LaunchedEffect(accessToken, retry) {
+        loading = true
+        error = ""
+        val result = withContext(Dispatchers.IO) {
+            MessagingRepository.loadChannelMembers(accessToken)
+        }
+        members = result.value.orEmpty()
+        error = result.error.orEmpty()
+        loading = false
+    }
+
+    val filtered = members.filter {
+        search.isBlank() ||
+            it.username.contains(search.trim().removePrefix("@"), ignoreCase = true) ||
+            it.displayName.contains(search.trim(), ignoreCase = true)
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(bottom = 18.dp)
+    ) {
+        ScreenTitle(
+            if (fa) "اعضای NIGHTHEX" else "NIGHTHEX Members",
+            if (fa) "فهرست اعضای کانال اصلی" else "Members of the main channel",
+            palette
+        )
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it.take(48) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            singleLine = true,
+            label = { Text(if (fa) "جست‌وجوی عضو" else "Search members") },
+            placeholder = { Text(if (fa) "نام یا شناسه کاربری" else "Name or username") }
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (fa) "تعداد اعضا: ${members.size}" else "Members: ${members.size}",
+                color = palette.muted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (loading) "…" else if (fa) "به‌روزرسانی" else "Refresh",
+                color = palette.accent,
+                fontSize = 11.sp,
+                modifier = Modifier.clickable { if (!loading) retry++ }.padding(8.dp)
+            )
+        }
+        when {
+            loading -> Box(
+                Modifier.fillMaxWidth().padding(28.dp),
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator(color = palette.accent) }
+            error.isNotBlank() -> Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(error, color = palette.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text(
+                    if (fa) "تلاش دوباره" else "Try again",
+                    color = palette.accent,
+                    modifier = Modifier.clickable { retry++ }.padding(12.dp)
+                )
+            }
+            filtered.isEmpty() -> Text(
+                if (members.isEmpty()) {
+                    if (fa) "هنوز عضوی در کانال ثبت نشده است." else "No channel members yet."
+                } else {
+                    if (fa) "عضوی با این مشخصات پیدا نشد." else "No matching members found."
+                },
+                color = palette.muted,
+                fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                textAlign = TextAlign.Center
+            )
+            else -> filtered.forEach { member ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                        .background(palette.surface, RoundedCornerShape(13.dp))
+                        .padding(13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(42.dp).background(palette.card, RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null,
+                            tint = palette.accent, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            member.displayName.ifBlank { member.username.ifBlank { "NIGHTHEX member" } },
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            if (member.username.isNotBlank()) "@${member.username}" else member.userId.take(8),
+                            color = palette.muted,
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        try {
+                            java.time.Instant.parse(member.joinedAt)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd"))
+                        } catch (_: Exception) { "" },
+                        color = palette.muted,
+                        fontSize = 9.sp
+                    )
+                }
+            }
         }
     }
 }
