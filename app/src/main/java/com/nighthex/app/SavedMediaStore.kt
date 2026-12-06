@@ -136,7 +136,7 @@ object SavedMediaStore {
     }
 
     fun open(context: Context, accountId: String, attachment: SavedMediaAttachment): Boolean {
-        val uri = uriFor(context, accountId, attachment) ?: return false
+        val uri = runCatching { uriFor(context, accountId, attachment) }.getOrNull() ?: return false
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, attachment.mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
