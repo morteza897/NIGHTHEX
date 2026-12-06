@@ -1164,6 +1164,7 @@ private fun SavedMessagesScreen(
     }
 }
 
+@Composable
 private fun ConversationScreen(
     entry: InboxEntry,
     fa: Boolean,
