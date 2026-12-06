@@ -1601,6 +1601,8 @@ private fun SettingsScreen(
     var profileLoading by remember { mutableStateOf(true) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileStatus by remember { mutableStateOf("") }
+    var profileExpanded by remember { mutableStateOf(false) }
+    var profileBio by remember { mutableStateOf("") }
     var moderationUsername by remember { mutableStateOf("") }
     var moderationReason by remember { mutableStateOf("") }
     var moderationStatus by remember { mutableStateOf("") }
@@ -1634,6 +1636,7 @@ private fun SettingsScreen(
         }
         profileUsername = profile?.username.orEmpty()
         profileDisplayName = profile?.displayName.orEmpty()
+        profileBio = profile?.bio.orEmpty()
         profileLoading = false
     }
     var pendingDownloadName by remember { mutableStateOf("") }
@@ -1699,53 +1702,111 @@ private fun SettingsScreen(
             palette
         )
         SettingsRow(
-            if (fa) "حساب کاربری" else "Account profile",
-            if (fa) "نام نمایشی و شناسه کاربری" else "Display name and username",
+            if (fa) "پروفایل شخصی" else "Personal profile",
+            if (fa) "نمایش و ویرایش نام، شناسه و درباره من" else "View and edit your name, username and bio",
             "👤", palette
-        ) { profileStatus = "" }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-            OutlinedTextField(
-                value = profileDisplayName,
-                onValueChange = { profileDisplayName = it.take(48) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (fa) "نام نمایشی" else "Display name") },
-                singleLine = true,
-                enabled = !profileLoading && !profileSaving
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = profileUsername,
-                onValueChange = { profileUsername = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(24).lowercase() },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (fa) "شناسه کاربری (۳ تا ۲۴ حرف)" else "Username (3–24 characters)") },
-                singleLine = true,
-                enabled = !profileLoading && !profileSaving
-            )
-            Text(
-                if (fa) "شناسه فقط شامل حروف انگلیسی، عدد و زیرخط باشد."
-                else "Use only English letters, numbers, and underscores.",
-                color = palette.muted,
-                fontSize = 10.sp
-            )
-            Button(
-                onClick = { scope.launch {
-                    profileSaving = true
-                    val saved = withContext(Dispatchers.IO) {
-                        UserProfileRepository.updateProfile(userId, accessToken, profileUsername, profileDisplayName)
+        ) {
+            profileExpanded = !profileExpanded
+            profileStatus = ""
+        }
+        if (profileExpanded) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(58.dp),
+                        shape = RoundedCornerShape(29.dp),
+                        color = palette.card
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                profileDisplayName.trim().firstOrNull()?.uppercase()
+                                    ?: profileUsername.firstOrNull()?.uppercase() ?: "N",
+                                color = palette.accent,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                    profileStatus = if (saved) {
-                        if (fa) "اطلاعات حساب ذخیره شد." else "Profile saved."
-                    } else {
-                        if (fa) "ذخیره ناموفق بود؛ شناسه را بررسی کن یا تکراری نبودنش را مطمئن شو."
-                        else "Could not save. Check the username and make sure it is available."
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            profileDisplayName.ifBlank { if (fa) "بدون نام نمایشی" else "No display name" },
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            profileUsername.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: if (fa) "شناسه تنظیم نشده" else "Username not set",
+                            color = palette.accent,
+                            fontSize = 12.sp
+                        )
                     }
-                    profileSaving = false
-                } },
-                enabled = !profileLoading && !profileSaving,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
-            ) { Text(if (profileSaving) "…" else if (fa) "ذخیره حساب" else "Save profile") }
-            if (profileStatus.isNotBlank()) Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+                }
+                OutlinedTextField(
+                    value = profileDisplayName,
+                    onValueChange = { profileDisplayName = it.take(48) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "نام نمایشی" else "Display name") },
+                    singleLine = true,
+                    enabled = !profileLoading && !profileSaving
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = profileUsername,
+                    onValueChange = { profileUsername = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(24).lowercase() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "شناسه کاربری (۳ تا ۲۴ حرف)" else "Username (3–24 characters)") },
+                    singleLine = true,
+                    enabled = !profileLoading && !profileSaving
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = profileBio,
+                    onValueChange = { profileBio = it.take(160) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "درباره من (حداکثر ۱۶۰ نویسه)" else "About me (up to 160 characters)") },
+                    minLines = 2,
+                    maxLines = 3,
+                    enabled = !profileLoading && !profileSaving
+                )
+                Text(
+                    if (fa) "شناسه فقط شامل حروف انگلیسی، عدد و زیرخط باشد."
+                    else "Use only English letters, numbers, and underscores.",
+                    color = palette.muted,
+                    fontSize = 10.sp
+                )
+                Button(
+                    onClick = { scope.launch {
+                        profileSaving = true
+                        val saved = withContext(Dispatchers.IO) {
+                            UserProfileRepository.updateProfile(userId, accessToken, profileUsername, profileDisplayName, profileBio)
+                        }
+                        profileStatus = if (saved) {
+                            if (fa) "پروفایل ذخیره شد." else "Profile saved."
+                        } else {
+                            if (fa) "ذخیره ناموفق بود؛ شناسه باید ۳ تا ۲۴ نویسه و یکتا باشد."
+                            else "Could not save. Username must be 3–24 characters and unique."
+                        }
+                        if (saved) {
+                            profileUsername = UserProfileRepository.normalizeUsername(profileUsername).orEmpty()
+                            profileDisplayName = profileDisplayName.trim()
+                            profileBio = profileBio.trim()
+                        }
+                        profileSaving = false
+                    } },
+                    enabled = !profileLoading && !profileSaving &&
+                        profileDisplayName.isNotBlank() && profileUsername.length in 3..24,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) { Text(if (profileLoading || profileSaving) "…" else if (fa) "ذخیره پروفایل" else "Save profile") }
+                if (profileStatus.isNotBlank()) {
+                    Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+                }
+            }
         }
 
         if (isAdmin) {
