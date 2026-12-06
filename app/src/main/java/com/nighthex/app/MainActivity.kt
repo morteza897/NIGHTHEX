@@ -720,6 +720,7 @@ private fun InboxScreen(
     var inboxError by remember { mutableStateOf("") }
     var inboxLoading by remember { mutableStateOf(true) }
     var inboxRetry by remember { mutableIntStateOf(0) }
+    val inboxScope = rememberCoroutineScope()
     LaunchedEffect(accessToken, inboxRetry) {
         if (accessToken.isNotBlank()) {
             inboxLoading = remoteItems.isEmpty()
@@ -737,17 +738,24 @@ private fun InboxScreen(
             inboxError = if (fa) "نشست ورود معتبر نیست." else "The sign-in session is unavailable."
         }
     }
+    val mainChannelItem = remoteItems.firstOrNull {
+        it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true)
+    }
     Column(Modifier.fillMaxSize()) {
         InboxRow(
             title = "NIGHTHEX",
-            subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main channel for members",
+            subtitle = mainChannelItem?.preview?.takeIf { it.isNotBlank() }
+                ?: if (fa) "کانال اصلی اعضای برنامه" else "Main channel for members",
+            activityAt = mainChannelItem?.lastActivity,
             symbol = "N",
             pinned = true,
             palette = palette,
             unreadCount = unreadCount,
             onClick = {
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                inboxScope.launch(Dispatchers.IO) {
                     MessagingRepository.markNighthexRead(accessToken)
+                    val unread = MessagingRepository.loadNighthexUnreadCount(accessToken)
+                    unread.value?.let { unreadCount = it }
                 }
                 onOpenChannel()
             }
@@ -801,6 +809,7 @@ private fun InboxScreen(
                         symbol = if (entry.type == "channel") "▤" else "●",
                         pinned = false,
                         palette = palette,
+                        activityAt = entry.lastActivity,
                         onClick = { onOpenItem(entry) }
                     )
                 }
@@ -826,6 +835,7 @@ private fun InboxRow(
     pinned: Boolean,
     palette: NightTheme,
     unreadCount: Int = 0,
+    activityAt: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -849,7 +859,22 @@ private fun InboxRow(
         Column(Modifier.weight(1f)) {
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(5.dp))
-            Text(subtitle, color = palette.muted, fontSize = 10.sp)
+            Text(
+                subtitle,
+                color = palette.muted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        val activityLabel = formatInboxTimestamp(activityAt)
+        if (activityLabel.isNotBlank()) {
+            Text(
+                activityLabel,
+                color = palette.muted,
+                fontSize = 9.sp,
+                modifier = Modifier.padding(start = 6.dp)
+            )
         }
         if (unreadCount > 0) {
             Box(
@@ -863,6 +888,20 @@ private fun InboxRow(
             Spacer(Modifier.width(8.dp))
         }
         if (pinned) Text("⌖", color = palette.accent, fontSize = 18.sp)
+    }
+}
+
+private fun formatInboxTimestamp(value: String?): String {
+    if (value.isNullOrBlank()) return ""
+    return try {
+        val instant = java.time.Instant.parse(value)
+        val zone = java.time.ZoneId.systemDefault()
+        val dateTime = instant.atZone(zone)
+        val today = java.time.LocalDate.now(zone)
+        val pattern = if (dateTime.toLocalDate() == today) "HH:mm" else "MM/dd"
+        java.time.format.DateTimeFormatter.ofPattern(pattern).format(dateTime)
+    } catch (_: Exception) {
+        ""
     }
 }
 
