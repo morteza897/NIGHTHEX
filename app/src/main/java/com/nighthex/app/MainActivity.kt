@@ -373,7 +373,7 @@ private fun MessagingShell(
             if (SavedMessagesStore.clearForNewTehranDay(context)) {
                 savedMessages.clear()
             }
-            delay(15_000L)
+            delay(SavedMessagesStore.millisUntilNextTehranMidnight())
         }
     }
 
