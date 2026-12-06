@@ -371,15 +371,6 @@ private fun MessagingShell(
         mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context, userId)) }
     }
 
-    LaunchedEffect(context, userId) {
-        while (true) {
-            if (SavedMessagesStore.clearForNewTehranDay(context, userId)) {
-                savedMessages.clear()
-            }
-            delay(SavedMessagesStore.millisUntilNextTehranMidnight())
-        }
-    }
-
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
@@ -455,7 +446,7 @@ private fun MessagingShell(
                 )
             }
             HorizontalDivider(color = palette.border)
-            NightlyCleanupBanner(fa = fa, palette = palette)
+            if (!showSavedMessages) NightlyCleanupBanner(fa = fa, palette = palette)
             when {
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
