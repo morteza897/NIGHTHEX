@@ -643,6 +643,57 @@ private fun ScreenTitle(title: String, subtitle: String, palette: NightTheme) {
     }
 }
 
+
+@Composable
+private fun LoadingStatePanel(fa: Boolean, palette: NightTheme, message: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+        Text(message, color = palette.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun EmptyStatePanel(
+    fa: Boolean,
+    palette: NightTheme,
+    title: String,
+    subtitle: String
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text("—", color = palette.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = palette.muted, fontSize = 10.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ErrorStatePanel(
+    fa: Boolean,
+    palette: NightTheme,
+    message: String,
+    onRetry: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Text("!", color = Color(0xFFFF8A80), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(message, color = palette.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        TextButton(onClick = onRetry) {
+            Text(if (fa) "تلاش دوباره" else "Try again", color = palette.accent)
+        }
+    }
+}
+
 @Composable
 private fun InboxScreen(
     fa: Boolean,
@@ -655,16 +706,23 @@ private fun InboxScreen(
     val remoteItems = remember { mutableStateListOf<InboxItem>() }
     var unreadCount by remember { mutableIntStateOf(0) }
     var inboxError by remember { mutableStateOf("") }
-    LaunchedEffect(accessToken) {
+    var inboxLoading by remember { mutableStateOf(true) }
+    var inboxRetry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(accessToken, inboxRetry) {
         if (accessToken.isNotBlank()) {
+            inboxLoading = remoteItems.isEmpty()
             while (true) {
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
                 result.value?.let { rows -> remoteItems.clear(); remoteItems.addAll(rows) }
                 val unread = withContext(Dispatchers.IO) { MessagingRepository.loadNighthexUnreadCount(accessToken) }
                 unread.value?.let { unreadCount = it }
                 inboxError = result.error.orEmpty()
+                inboxLoading = false
                 delay(20000)
             }
+        } else {
+            inboxLoading = false
+            inboxError = if (fa) "نشست ورود معتبر نیست." else "The sign-in session is unavailable."
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -699,7 +757,17 @@ private fun InboxScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
-            if (otherItems.isEmpty()) {
+            if (inboxLoading && otherItems.isEmpty()) {
+                item { LoadingStatePanel(fa, palette, if (fa) "در حال دریافت پیام‌ها…" else "Loading messages…") }
+            } else if (otherItems.isEmpty() && inboxError.isNotBlank()) {
+                item {
+                    ErrorStatePanel(
+                        fa = fa, palette = palette,
+                        message = if (fa) "اتصال برقرار نشد. اینترنت را بررسی و دوباره تلاش کن." else "Could not connect. Check your internet and try again.",
+                        onRetry = { inboxRetry++ }
+                    )
+                }
+            } else if (otherItems.isEmpty()) {
                 item {
                     Text(
                         if (fa) "فعلاً فقط اتاق مشترک NIGHTHEX برای اعضا فعال است."
@@ -868,10 +936,13 @@ private fun ConversationScreen(
     var actionLoading by remember { mutableStateOf(false) }
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
     var attachmentBusy by remember { mutableStateOf(false) }
+    var messagesLoading by remember { mutableStateOf(true) }
+    var messagesRetry by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> selectedAttachment = uri }
-    LaunchedEffect(entry.id, accessToken) {
+    LaunchedEffect(entry.id, accessToken, messagesRetry) {
         if (accessToken.isNotBlank()) {
+            messagesLoading = rows.isEmpty()
             val result = withContext(Dispatchers.IO) {
                 when (entry.type) {
                     "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
@@ -881,6 +952,7 @@ private fun ConversationScreen(
             }
             result.value?.let { rows.clear(); rows.addAll(it) }
             status = result.error.orEmpty()
+            messagesLoading = false
             while (true) {
                 if (entry.type == "main") {
                     withContext(Dispatchers.IO) { MessagingRepository.markNighthexRead(accessToken) }
@@ -894,12 +966,35 @@ private fun ConversationScreen(
                     }
                 }
                 refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                status = refreshed.error.orEmpty()
             }
+        } else {
+            messagesLoading = false
+            status = if (fa) "نشست ورود معتبر نیست." else "The sign-in session is unavailable."
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (messagesLoading && rows.isEmpty()) {
+                item { LoadingStatePanel(fa, palette, if (fa) "در حال دریافت گفتگو…" else "Loading conversation…") }
+            } else if (rows.isEmpty() && status.isNotBlank()) {
+                item {
+                    ErrorStatePanel(
+                        fa = fa, palette = palette,
+                        message = if (fa) "گفتگو بارگذاری نشد. اتصال اینترنت را بررسی کن." else "The conversation could not be loaded. Check your connection.",
+                        onRetry = { messagesRetry++ }
+                    )
+                }
+            } else if (rows.isEmpty()) {
+                item {
+                    EmptyStatePanel(
+                        fa = fa, palette = palette,
+                        title = if (fa) "هنوز پیامی نیست" else "No messages yet",
+                        subtitle = if (fa) "اولین پیام این گفتگو را بفرست." else "Send the first message in this conversation."
+                    )
+                }
+            }
             items(rows, key = { it.id }) { message ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     .background(palette.surface, RoundedCornerShape(12.dp))
@@ -943,7 +1038,13 @@ private fun ConversationScreen(
                 }
             }
         }
-        if (status.isNotBlank()) Text(status, color = palette.muted, fontSize = 10.sp)
+        if (status.isNotBlank() && rows.isNotEmpty()) {
+            Text(
+                if (fa) "اتصال موقتاً مشکل دارد؛ پیام‌های قبلی نگه داشته شده‌اند. تلاش دوباره خودکار انجام می‌شود."
+                else "Connection issue. Existing messages are kept; retrying automatically.",
+                color = Color(0xFFFFB36B), fontSize = 10.sp
+            )
+        }
         if (selectedAttachment != null) {
             Text(if (fa) "پیوست انتخاب شده؛ با ارسال بارگذاری می‌شود." else "Attachment selected; it will upload when sent.",
                 color = palette.accent, fontSize = 11.sp)
@@ -1213,14 +1314,18 @@ private fun ChannelsScreen(
     onOpenMain: () -> Unit
 ) {
     val joinedChannels = remember { mutableStateListOf<InboxItem>() }
-    LaunchedEffect(accessToken) {
-        if (accessToken.isNotBlank()) {
-            val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
-            result.value?.filter { it.type == "channel" && !it.title.equals("NIGHTHEX", ignoreCase = true) }?.let {
-                joinedChannels.clear()
-                joinedChannels.addAll(it)
-            }
+    var channelsLoading by remember { mutableStateOf(true) }
+    var channelsError by remember { mutableStateOf("") }
+    var channelsRetry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(accessToken, channelsRetry) {
+        channelsLoading = joinedChannels.isEmpty()
+        val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
+        result.value?.filter { it.type == "channel" && !it.title.equals("NIGHTHEX", ignoreCase = true) }?.let {
+            joinedChannels.clear()
+            joinedChannels.addAll(it)
         }
+        channelsError = result.error.orEmpty()
+        channelsLoading = false
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(
@@ -1237,6 +1342,25 @@ private fun ChannelsScreen(
             onClick = onOpenMain
         )
         LazyColumn(Modifier.fillMaxSize()) {
+            if (channelsLoading && joinedChannels.isEmpty()) {
+                item { LoadingStatePanel(fa, palette, if (fa) "در حال دریافت کانال‌ها…" else "Loading channels…") }
+            } else if (channelsError.isNotBlank() && joinedChannels.isEmpty()) {
+                item {
+                    ErrorStatePanel(
+                        fa = fa, palette = palette,
+                        message = if (fa) "کانال‌ها دریافت نشدند. اتصال اینترنت را بررسی کن." else "Channels could not be loaded. Check your connection.",
+                        onRetry = { channelsRetry++ }
+                    )
+                }
+            } else if (joinedChannels.isEmpty()) {
+                item {
+                    EmptyStatePanel(
+                        fa = fa, palette = palette,
+                        title = if (fa) "کانال دیگری نداری" else "No other channels",
+                        subtitle = if (fa) "کانال اصلی NIGHTHEX همیشه در دسترس است." else "The main NIGHTHEX channel is always available."
+                    )
+                }
+            }
             items(joinedChannels, key = { it.id }) { channel ->
                 InboxRow(
                     title = channel.title,
