@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -366,11 +367,13 @@ private fun MessagingShell(
     var selectedTab by remember { mutableIntStateOf(0) }
     var openedEntry by remember { mutableStateOf<InboxEntry?>(null) }
     var showSavedMessages by remember { mutableStateOf(false) }
-    val savedMessages = remember { mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context)) } }
+    val savedMessages = remember(userId) {
+        mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context, userId)) }
+    }
 
-    LaunchedEffect(context) {
+    LaunchedEffect(context, userId) {
         while (true) {
-            if (SavedMessagesStore.clearForNewTehranDay(context)) {
+            if (SavedMessagesStore.clearForNewTehranDay(context, userId)) {
                 savedMessages.clear()
             }
             delay(SavedMessagesStore.millisUntilNextTehranMidnight())
@@ -458,7 +461,7 @@ private fun MessagingShell(
                     fa = fa,
                     palette = palette,
                     messages = savedMessages,
-                    onMessagesChanged = { SavedMessagesStore.save(context, it) }
+                    onMessagesChanged = { SavedMessagesStore.save(context, userId, it) }
                 )
                 openedEntry != null -> ConversationScreen(
                     entry = openedEntry!!,
@@ -1067,42 +1070,99 @@ private fun SavedMessagesScreen(
     onMessagesChanged: (List<String>) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
-            if (fa) "فقط برای خودت؛ فضای خصوصی شخصی" else "Private space for your own messages",
+            if (fa) "خصوصی و رمزگذاری‌شده روی همین دستگاه" else "Private and encrypted on this device",
             palette
         )
+        Text(
+            if (fa) "یادداشت‌ها فقط برای همین حساب و همین دستگاه‌اند و طبق زمان‌بندی NIGHTHEX در نیمه‌شب تهران پاک می‌شوند."
+            else "Notes are isolated to this account and device, and are cleared at Tehran midnight by NIGHTHEX schedule.",
+            color = palette.muted,
+            fontSize = 10.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        if (messages.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (fa) "${messages.size} یادداشت" else "${messages.size} saved",
+                    color = palette.muted,
+                    fontSize = 11.sp
+                )
+                TextButton(onClick = { confirmClear = true }) {
+                    Text(if (fa) "پاک‌کردن همه" else "Clear all", color = palette.accent, fontSize = 11.sp)
+                }
+            }
+        }
         if (messages.isEmpty()) {
             Text(
-                if (fa) "هنوز پیامی ذخیره نکرده‌ای. می‌توانی یادداشت‌ها و پیام‌های مهمت را اینجا نگه داری."
-                else "Nothing saved yet. Keep your notes and important messages here.",
+                if (fa) "هنوز چیزی ذخیره نکرده‌ای. می‌توانی یادداشت یا متن مهمت را اینجا نگه داری."
+                else "Nothing saved yet. Keep a note or important text here.",
                 color = palette.muted,
                 fontSize = 12.sp,
                 lineHeight = 21.sp,
                 modifier = Modifier.padding(8.dp)
             )
         }
-        LazyColumn(Modifier.weight(1f), reverseLayout = false) {
-            items(messages.toList()) { message ->
-                Text(
-                    message,
-                    color = Color.White,
-                    fontSize = 13.sp,
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = false,
+            contentPadding = PaddingValues(bottom = 10.dp)
+        ) {
+            items(messages.size) { index ->
+                val message = messages[index]
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .background(palette.surface, RoundedCornerShape(12.dp)).padding(14.dp)
-                )
+                        .background(palette.surface, RoundedCornerShape(12.dp))
+                        .padding(start = 14.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        message,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.weight(1f).padding(vertical = 6.dp)
+                    )
+                    IconButton(onClick = {
+                        messages.removeAt(index)
+                        onMessagesChanged(messages.toList())
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = if (fa) "حذف یادداشت" else "Delete note",
+                            tint = palette.muted
+                        )
+                    }
+                }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") },
-                singleLine = true
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it.take(4000) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") },
+            minLines = 2,
+            maxLines = 4
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "${draft.length}/4000",
+                color = palette.muted,
+                fontSize = 10.sp
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             Button(
                 onClick = {
                     if (draft.isNotBlank()) {
@@ -1111,9 +1171,32 @@ private fun SavedMessagesScreen(
                         draft = ""
                     }
                 },
+                enabled = draft.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
             ) { Text(if (fa) "ذخیره" else "Save") }
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(if (fa) "پاک‌کردن همه یادداشت‌ها؟" else "Clear all saved notes?") },
+            text = { Text(if (fa) "این کار برگشت‌پذیر نیست." else "This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    messages.clear()
+                    onMessagesChanged(emptyList())
+                    confirmClear = false
+                }) { Text(if (fa) "پاک‌کردن" else "Clear", color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(if (fa) "انصراف" else "Cancel", color = palette.muted)
+                }
+            },
+            containerColor = palette.surface,
+            titleContentColor = Color.White,
+            textContentColor = palette.muted
+        )
     }
 }
 
