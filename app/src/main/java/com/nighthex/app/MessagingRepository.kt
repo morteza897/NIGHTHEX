@@ -553,18 +553,26 @@ object MessagingRepository {
         description: String,
         isPrivate: Boolean
     ): RepositoryResult<String> {
-        if (name.isBlank()) return RepositoryResult(error = "Channel name is required.")
-        val payload = JSONObject()
-            .put("owner_id", ownerId)
-            .put("name", name.trim())
-            .put("description", description.trim())
-            .put("is_private", isPrivate)
-        val result = request("channels?select=id", token, "POST", payload, "return=representation")
+        if (name.trim().length !in 2..48) {
+            return RepositoryResult(error = "Channel name must be between 2 and 48 characters.")
+        }
+        if (description.length > 240) {
+            return RepositoryResult(error = "Channel description is too long.")
+        }
+        val result = request(
+            "rpc/create_nighthex_channel",
+            token,
+            "POST",
+            JSONObject()
+                .put("p_name", name.trim())
+                .put("p_description", description.trim())
+                .put("p_is_private", isPrivate)
+        )
         val raw = result.value ?: return RepositoryResult(error = result.error)
         return try {
-            val array = JSONArray(raw)
-            if (array.length() == 0) RepositoryResult(error = "Channel was not created.")
-            else RepositoryResult(value = array.getJSONObject(0).getString("id"))
+            val id = org.json.JSONTokener(raw).nextValue()?.toString().orEmpty().trim('"')
+            if (id.isBlank() || id == "null") RepositoryResult(error = "Channel was not created.")
+            else RepositoryResult(value = id)
         } catch (_: Exception) {
             RepositoryResult(error = "Channel response could not be read.")
         }
