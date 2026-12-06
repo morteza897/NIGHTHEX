@@ -34,6 +34,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -41,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +128,19 @@ class MainActivity : FragmentActivity() {
                     while (true) {
                         delay(45 * 60 * 1000L)
                         authViewModel.refreshSecurityState(deviceId)
+                    }
+                }
+            }
+            LaunchedEffect(authState.authenticated, authState.accessBlocked, authState.accessToken, deviceId) {
+                val token = authState.accessToken
+                if (authState.authenticated && !authState.accessBlocked && !token.isNullOrBlank()) {
+                    while (true) {
+                        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            withContext(Dispatchers.IO) {
+                                MessagingRepository.touchCurrentDevice(token, deviceId)
+                            }
+                        }
+                        delay(60_000L)
                     }
                 }
             }
@@ -367,18 +387,18 @@ private fun MessagingShell(
                     contentColor = palette.accent
                 ) {
                     val items = if (fa) listOf(
-                        Triple("✉", "پیام‌ها", 0),
-                        Triple("⚙", "تنظیمات", 1)
+                        Triple("پیام‌ها", 0, Icons.Filled.ChatBubbleOutline),
+                        Triple("تنظیمات", 1, Icons.Filled.Settings)
                     ) else listOf(
-                        Triple("✉", "Chats", 0),
-                        Triple("⚙", "Settings", 1)
+                        Triple("Chats", 0, Icons.Filled.ChatBubbleOutline),
+                        Triple("Settings", 1, Icons.Filled.Settings)
                     )
                     items.forEach { item ->
                         NavigationBarItem(
-                            selected = selectedTab == item.third,
-                            onClick = { selectedTab = item.third },
-                            icon = { Icon(imageVector = if (item.third == 0) Icons.Filled.Email else Icons.Filled.Settings, contentDescription = item.second, modifier = Modifier.size(22.dp)) },
-                            label = { Text(item.second, fontSize = 10.sp) },
+                            selected = selectedTab == item.second,
+                            onClick = { selectedTab = item.second },
+                            icon = { Icon(imageVector = item.third, contentDescription = item.first, modifier = Modifier.size(24.dp)) },
+                            label = { Text(item.first, fontSize = 10.sp, fontWeight = if (selectedTab == item.second) FontWeight.SemiBold else FontWeight.Normal) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = palette.accent,
                                 selectedTextColor = palette.accent,
@@ -401,14 +421,17 @@ private fun MessagingShell(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (openedEntry != null || showSavedMessages) {
-                    Text(
-                        if (fa) "›" else "‹",
-                        modifier = Modifier.clickable {
-                            openedEntry = null
-                            showSavedMessages = false
-                        }.padding(end = 14.dp),
-                        color = palette.accent,
-                        fontSize = 26.sp
+                    Icon(
+                        imageVector = Icons.Filled.ArrowBack,
+                        contentDescription = if (fa) "بازگشت" else "Back",
+                        tint = palette.accent,
+                        modifier = Modifier.size(25.dp)
+                            .graphicsLayer { rotationY = if (fa) 180f else 0f }
+                            .clickable {
+                                openedEntry = null
+                                showSavedMessages = false
+                            }
+                            .padding(end = 2.dp)
                     )
                 }
                 Text(
@@ -1461,6 +1484,19 @@ private fun SettingsScreen(
                             Text(member.displayName.ifBlank { member.username.ifBlank { "NIGHTHEX member" } },
                                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text("@${member.username}", color = palette.muted, fontSize = 10.sp)
+                            Spacer(Modifier.height(5.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Circle, contentDescription = null,
+                                    tint = if (member.isOnline) Color(0xFF35D07F) else palette.muted,
+                                    modifier = Modifier.size(8.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (member.isOnline) { if (fa) "آنلاین" else "Online" }
+                                    else { if (fa) "آفلاین" else "Offline" },
+                                    color = if (member.isOnline) Color(0xFF35D07F) else palette.muted,
+                                    fontSize = 10.sp
+                                )
+                            }
                             Text(
                                 if (member.isBlocked) {
                                     if (fa) "دسترسی برنامه مسدود" else "App access blocked"
@@ -1814,7 +1850,15 @@ private fun SettingsScreen(
             onClick = onSignOut,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = palette.card)
-        ) { Text(if (fa) "خروج از حساب" else "Sign out", color = Color.White) }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Filled.ExitToApp, contentDescription = if (fa) "خروج از حساب" else "Sign out",
+                    tint = Color.White, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(9.dp))
+                Text(if (fa) "خروج از حساب" else "Sign out", color = Color.White,
+                    fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -1842,6 +1886,11 @@ private fun SettingsRow(
             Spacer(Modifier.height(4.dp))
             Text(subtitle, color = palette.muted, fontSize = 10.sp)
         }
-        Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "‹" else "›", color = palette.muted, fontSize = 20.sp)
+        Icon(
+            imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = palette.muted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
