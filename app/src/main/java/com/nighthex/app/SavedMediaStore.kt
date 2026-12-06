@@ -10,6 +10,7 @@ import org.json.JSONObject
 import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import javax.crypto.CipherInputStream
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
