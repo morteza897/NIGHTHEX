@@ -37,16 +37,12 @@ object SavedMessagesStore {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun key(accountId: String): SecretKey {
-        val alias = KEY_ALIAS_PREFIX + accountStorageSuffix(accountId)
+    private fun keyForAlias(alias: String): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
-            KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setRandomizedEncryptionRequired(true)
@@ -55,20 +51,54 @@ object SavedMessagesStore {
         return generator.generateKey()
     }
 
-    private fun removeLegacyUnscopedData(context: Context) {
+    private fun key(accountId: String): SecretKey =
+        keyForAlias(KEY_ALIAS_PREFIX + accountStorageSuffix(accountId))
+
+    /** Migrates the old encrypted single-account store to the first signed-in account. */
+    private fun migrateLegacyData(context: Context, accountId: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.contains(LEGACY_ENTRY)) {
-            prefs.edit().remove(LEGACY_ENTRY).apply()
-            runCatching {
-                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                    .deleteEntry(LEGACY_KEY_ALIAS)
+        val suffix = accountStorageSuffix(accountId)
+        val targetKey = ENTRY_PREFIX + suffix
+        if (prefs.contains(targetKey)) return
+        if (prefs.all.keys.any { it.startsWith(ENTRY_PREFIX) && it != LEGACY_ENTRY }) return
+
+        val legacyText = prefs.getString(LEGACY_ENTRY, null)
+        if (legacyText != null) {
+            try {
+                val packed = Base64.decode(legacyText, Base64.NO_WRAP)
+                require(packed.size > 12)
+                val decryptor = Cipher.getInstance("AES/GCM/NoPadding")
+                decryptor.init(
+                    Cipher.DECRYPT_MODE,
+                    keyForAlias(LEGACY_KEY_ALIAS),
+                    GCMParameterSpec(128, packed.copyOfRange(0, 12))
+                )
+                val plaintext = decryptor.doFinal(packed.copyOfRange(12, packed.size))
+                val encryptor = Cipher.getInstance("AES/GCM/NoPadding")
+                encryptor.init(Cipher.ENCRYPT_MODE, key(accountId))
+                val encrypted = encryptor.iv + encryptor.doFinal(plaintext)
+                val editor = prefs.edit().putString(targetKey, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                prefs.getString("last_tehran_cleanup_day", null)?.let {
+                    editor.putString(CLEANUP_PREFIX + suffix, it)
+                }
+                editor.remove(LEGACY_ENTRY).remove("last_tehran_cleanup_day").apply()
+                runCatching {
+                    KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LEGACY_KEY_ALIAS)
+                }
+            } catch (_: Exception) {
+                // Preserve old ciphertext and key if authenticated migration fails.
+            }
+        } else {
+            prefs.getString("last_tehran_cleanup_day", null)?.let {
+                prefs.edit().putString(CLEANUP_PREFIX + suffix, it)
+                    .remove("last_tehran_cleanup_day").apply()
             }
         }
     }
 
     fun load(context: Context, accountId: String): List<String> {
         if (accountId.isBlank()) return emptyList()
-        removeLegacyUnscopedData(context)
+        migrateLegacyData(context, accountId)
         val suffix = accountStorageSuffix(accountId)
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ENTRY_PREFIX + suffix, null) ?: return emptyList()
@@ -94,7 +124,7 @@ object SavedMessagesStore {
     /** Clears this account's local saved messages when the Tehran calendar day changes. */
     fun clearForNewTehranDay(context: Context, accountId: String): Boolean {
         if (accountId.isBlank()) return false
-        removeLegacyUnscopedData(context)
+        migrateLegacyData(context, accountId)
         val suffix = accountStorageSuffix(accountId)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dayKey = CLEANUP_PREFIX + suffix
@@ -114,7 +144,7 @@ object SavedMessagesStore {
 
     fun save(context: Context, accountId: String, messages: List<String>) {
         if (accountId.isBlank()) return
-        removeLegacyUnscopedData(context)
+        migrateLegacyData(context, accountId)
         try {
             val suffix = accountStorageSuffix(accountId)
             val array = JSONArray()
