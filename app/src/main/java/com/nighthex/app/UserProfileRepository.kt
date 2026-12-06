@@ -12,6 +12,9 @@ object UserProfileRepository {
         return normalized.takeIf { it.matches(Regex("[a-z0-9_]{3,24}")) }
     }
 
+    internal fun normalizeBio(bio: String): String? =
+        bio.trim().takeIf { it.length <= 160 }
+
     fun getProfile(userId: String, accessToken: String): UserProfile? {
         var connection: HttpURLConnection? = null
 
@@ -128,10 +131,12 @@ object UserProfileRepository {
         userId: String,
         accessToken: String,
         username: String,
-        displayName: String
+        displayName: String,
+        bio: String
     ): Boolean {
         val normalized = normalizeUsername(username) ?: return false
-        if (displayName.trim().length > 48) return false
+        val normalizedBio = normalizeBio(bio) ?: return false
+        if (displayName.isBlank() || displayName.trim().length > 48) return false
 
         var connection: HttpURLConnection? = null
         return try {
@@ -148,6 +153,7 @@ object UserProfileRepository {
             val body = JSONObject()
                 .put("username", normalized)
                 .put("display_name", displayName.trim())
+                .put("bio", normalizedBio)
                 .put("updated_at", java.time.Instant.now().toString())
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             connection.responseCode in 200..299
