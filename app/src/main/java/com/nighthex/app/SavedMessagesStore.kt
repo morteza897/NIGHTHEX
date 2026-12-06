@@ -7,9 +7,6 @@ import android.util.Base64
 import org.json.JSONArray
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.time.Duration
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,17 +16,8 @@ object SavedMessagesStore {
     private const val PREFS = "nighthex_saved_messages"
     private const val ENTRY_PREFIX = "encrypted_messages_"
     private const val KEY_ALIAS_PREFIX = "nighthex_saved_messages_key_"
-    private const val CLEANUP_PREFIX = "last_tehran_cleanup_day_"
     private const val LEGACY_ENTRY = "encrypted_messages"
     private const val LEGACY_KEY_ALIAS = "nighthex_saved_messages_key"
-    private val TEHRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
-
-    internal fun millisUntilNextTehranMidnight(
-        now: ZonedDateTime = ZonedDateTime.now(TEHRAN_ZONE)
-    ): Long {
-        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(TEHRAN_ZONE)
-        return Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1L)
-    }
 
     internal fun accountStorageSuffix(accountId: String): String {
         val bytes = MessageDigest.getInstance("SHA-256")
@@ -78,20 +66,12 @@ object SavedMessagesStore {
                 encryptor.init(Cipher.ENCRYPT_MODE, key(accountId))
                 val encrypted = encryptor.iv + encryptor.doFinal(plaintext)
                 val editor = prefs.edit().putString(targetKey, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                prefs.getString("last_tehran_cleanup_day", null)?.let {
-                    editor.putString(CLEANUP_PREFIX + suffix, it)
-                }
                 editor.remove(LEGACY_ENTRY).remove("last_tehran_cleanup_day").apply()
                 runCatching {
                     KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LEGACY_KEY_ALIAS)
                 }
             } catch (_: Exception) {
                 // Preserve old ciphertext and key if authenticated migration fails.
-            }
-        } else {
-            prefs.getString("last_tehran_cleanup_day", null)?.let {
-                prefs.edit().putString(CLEANUP_PREFIX + suffix, it)
-                    .remove("last_tehran_cleanup_day").apply()
             }
         }
     }
@@ -119,27 +99,6 @@ object SavedMessagesStore {
         } catch (_: Exception) {
             emptyList()
         }
-    }
-
-    /** Clears this account's local saved messages when the Tehran calendar day changes. */
-    fun clearForNewTehranDay(context: Context, accountId: String): Boolean {
-        if (accountId.isBlank()) return false
-        migrateLegacyData(context, accountId)
-        val suffix = accountStorageSuffix(accountId)
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val dayKey = CLEANUP_PREFIX + suffix
-        val previousDay = prefs.getString(dayKey, null)
-        val today = java.time.LocalDate.now(TEHRAN_ZONE).toString()
-        if (previousDay == null) {
-            prefs.edit().putString(dayKey, today).apply()
-            return false
-        }
-        if (previousDay == today) return false
-        prefs.edit()
-            .remove(ENTRY_PREFIX + suffix)
-            .putString(dayKey, today)
-            .apply()
-        return true
     }
 
     fun save(context: Context, accountId: String, messages: List<String>) {
