@@ -44,6 +44,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -1060,24 +1061,45 @@ private fun SavedMessagesScreen(
     palette: NightTheme,
     accountId: String,
     messages: MutableList<String>,
-    onMessagesChanged: (List<String>) -> Unit
+    onMessagesChanged: (List<String>) -> Boolean
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     var mediaStatus by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun persist(next: List<String>): Boolean =
+        withContext(Dispatchers.IO) { onMessagesChanged(next) }
+
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                val attachment = SavedMediaStore.import(context, accountId, uri)
-                messages.add(SavedMediaStore.encode(attachment))
-                onMessagesChanged(messages.toList())
-                mediaStatus = if (fa) "فایل به‌صورت خصوصی روی گوشی ذخیره شد." else "Attachment saved privately on this device."
-            }.onFailure {
-                mediaStatus = if (fa) "ذخیره فایل انجام نشد؛ فضای خالی و دسترسی فایل را بررسی کن." else "Could not save attachment. Check device storage and file access."
+        if (uri != null && !busy) {
+            scope.launch {
+                busy = true
+                mediaStatus = if (fa) "در حال ذخیره امن فایل..." else "Encrypting and saving attachment..."
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { SavedMediaStore.import(context, accountId, uri) }
+                }
+                val attachment = imported.getOrNull()
+                if (attachment == null) {
+                    mediaStatus = if (fa) "ذخیره فایل انجام نشد؛ حجم، فضای خالی و دسترسی فایل را بررسی کن." else "Could not save. Check file size, free space, and file access."
+                } else {
+                    val encoded = SavedMediaStore.encode(attachment)
+                    val next = messages.toList() + encoded
+                    if (persist(next)) {
+                        messages.add(encoded)
+                        mediaStatus = if (fa) "فایل رمزگذاری و ذخیره شد." else "Attachment encrypted and saved."
+                    } else {
+                        withContext(Dispatchers.IO) { SavedMediaStore.delete(context, accountId, attachment) }
+                        mediaStatus = if (fa) "ثبت پیوست در فهرست یادداشت‌ها انجام نشد؛ دوباره تلاش کن." else "Could not save attachment entry. Please try again."
+                    }
+                }
+                busy = false
             }
         }
     }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
@@ -1091,76 +1113,245 @@ private fun SavedMessagesScreen(
             modifier = Modifier.padding(bottom = 10.dp)
         )
         if (messages.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(if (fa) "${messages.size} مورد ذخیره‌شده" else "${messages.size} saved items", color = palette.muted, fontSize = 11.sp)
-                TextButton(onClick = { confirmClear = true }) { Text(if (fa) "پاک‌کردن همه" else "Clear all", color = palette.accent, fontSize = 11.sp) }
+                TextButton(onClick = { confirmClear = true }, enabled = !busy) {
+                    Text(if (fa) "پاک‌کردن همه" else "Clear all", color = palette.accent, fontSize = 11.sp)
+                }
             }
         }
         if (messages.isEmpty()) {
-            Text(if (fa) "هنوز چیزی ذخیره نکرده‌ای. می‌توانی یادداشت، عکس، فیلم یا فایل صوتی اضافه کنی." else "Nothing saved yet. Add a note, photo, video, or audio file.", color = palette.muted, fontSize = 12.sp, lineHeight = 21.sp, modifier = Modifier.padding(8.dp))
+            Text(
+                if (fa) "هنوز چیزی ذخیره نکرده‌ای. می‌توانی یادداشت، عکس، فیلم یا فایل صوتی اضافه کنی."
+                else "Nothing saved yet. Add a note, photo, video, or audio file.",
+                color = palette.muted, fontSize = 12.sp, lineHeight = 21.sp,
+                modifier = Modifier.padding(8.dp)
+            )
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 10.dp)) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 10.dp)
+        ) {
             items(messages.size) { index ->
                 val message = messages[index]
                 val attachment = SavedMediaStore.decode(message)
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(palette.surface, RoundedCornerShape(12.dp)).padding(start = 14.dp, top = 8.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .background(palette.surface, RoundedCornerShape(12.dp))
+                        .padding(start = 12.dp, top = 10.dp, end = 6.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (attachment != null) {
-                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                            Text(when (attachment.kind) {
-                                "image" -> if (fa) "عکس" else "Photo"
-                                "video" -> if (fa) "ویدیو" else "Video"
-                                "audio" -> if (fa) "فایل صوتی" else "Audio"
-                                else -> if (fa) "فایل" else "File"
-                            }, color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text(attachment.displayName, color = Color.White, fontSize = 12.sp, maxLines = 2)
-                            TextButton(onClick = {
-                                if (!SavedMediaStore.open(context, accountId, attachment)) mediaStatus = if (fa) "برنامه‌ای برای بازکردن این نوع فایل پیدا نشد." else "No app can open this file type."
-                            }) { Text(if (fa) "بازکردن / پخش" else "Open / Play", color = palette.accent) }
+                        if (attachment.kind == "image") {
+                            SavedMediaImagePreview(
+                                context = context,
+                                accountId = accountId,
+                                attachment = attachment,
+                                fa = fa,
+                                palette = palette
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(72.dp).background(palette.card, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    when (attachment.kind) {
+                                        "video" -> "▶"
+                                        "audio" -> "♫"
+                                        else -> "FILE"
+                                    },
+                                    color = palette.accent,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text(
+                                when (attachment.kind) {
+                                    "image" -> if (fa) "عکس" else "Photo"
+                                    "video" -> if (fa) "ویدیو" else "Video"
+                                    "audio" -> if (fa) "فایل صوتی" else "Audio"
+                                    else -> if (fa) "فایل" else "File"
+                                },
+                                color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                attachment.displayName,
+                                color = Color.White, fontSize = 12.sp, maxLines = 2
+                            )
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        val opened = withContext(Dispatchers.IO) {
+                                            SavedMediaStore.open(context, accountId, attachment)
+                                        }
+                                        if (!opened) {
+                                            mediaStatus = if (fa) "فایل خراب است یا برنامه‌ای برای بازکردن این نوع فایل پیدا نشد." else "The file is damaged or no app can open this file type."
+                                        }
+                                        busy = false
+                                    }
+                                }
+                            ) {
+                                Text(if (fa) "بازکردن / پخش" else "Open / Play", color = palette.accent)
+                            }
                         }
                     } else {
-                        Text(message, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                        Text(
+                            message,
+                            color = Color.White, fontSize = 13.sp, lineHeight = 19.sp,
+                            modifier = Modifier.weight(1f).padding(vertical = 6.dp)
+                        )
                     }
-                    IconButton(onClick = {
-                        attachment?.let { SavedMediaStore.delete(context, accountId, it) }
-                        messages.removeAt(index)
-                        onMessagesChanged(messages.toList())
-                    }) {
+                    IconButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                val next = messages.toMutableList().apply { removeAt(index) }
+                                if (persist(next)) {
+                                    messages.removeAt(index)
+                                    if (attachment != null) {
+                                        withContext(Dispatchers.IO) {
+                                            SavedMediaStore.delete(context, accountId, attachment)
+                                        }
+                                    }
+                                } else {
+                                    mediaStatus = if (fa) "حذف ذخیره نشد؛ دوباره تلاش کن." else "Delete was not saved. Please try again."
+                                }
+                                busy = false
+                            }
+                        }
+                    ) {
                         Icon(Icons.Filled.Delete, contentDescription = if (fa) "حذف مورد" else "Delete item", tint = palette.muted)
                     }
                 }
             }
         }
-        if (mediaStatus.isNotBlank()) Text(mediaStatus, color = palette.muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 4.dp))
-        OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") }, minLines = 2, maxLines = 4)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*", "application/*")) }) { Text(if (fa) "پیوست رسانه" else "Attach media") }
+        if (busy) {
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                color = palette.accent,
+                trackColor = palette.surface
+            )
+        }
+        if (mediaStatus.isNotBlank()) {
+            Text(mediaStatus, color = palette.muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 4.dp))
+        }
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it.take(4000) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") },
+            minLines = 2,
+            maxLines = 4,
+            enabled = !busy
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*", "application/*")) }
+            ) { Text(if (fa) "پیوست رسانه" else "Attach media") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${draft.length}/4000", color = palette.muted, fontSize = 10.sp)
                 Spacer(Modifier.width(10.dp))
-                Button(onClick = {
-                    if (draft.isNotBlank()) {
-                        messages.add(draft.trim())
-                        onMessagesChanged(messages.toList())
-                        draft = ""
-                    }
-                }, enabled = draft.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) { Text(if (fa) "ذخیره" else "Save") }
+                Button(
+                    onClick = {
+                        if (draft.isNotBlank() && !busy) {
+                            scope.launch {
+                                busy = true
+                                val note = draft.trim()
+                                val next = messages.toList() + note
+                                if (persist(next)) {
+                                    messages.add(note)
+                                    draft = ""
+                                } else {
+                                    mediaStatus = if (fa) "یادداشت ذخیره نشد؛ فضای خالی گوشی را بررسی کن." else "Note could not be saved. Check device storage."
+                                }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = draft.isNotBlank() && !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) { Text(if (fa) "ذخیره" else "Save") }
             }
         }
     }
     if (confirmClear) {
         AlertDialog(
-            onDismissRequest = { confirmClear = false },
+            onDismissRequest = { if (!busy) confirmClear = false },
             title = { Text(if (fa) "پاک‌کردن همه یادداشت‌ها؟" else "Clear all saved items?") },
             text = { Text(if (fa) "این کار برگشت‌پذیر نیست." else "This action cannot be undone.") },
-            confirmButton = { TextButton(onClick = {
-                messages.clear()
-                SavedMediaStore.clearAccount(context, accountId)
-                onMessagesChanged(emptyList())
-                confirmClear = false
-            }) { Text(if (fa) "پاک‌کردن" else "Clear", color = palette.accent) } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(if (fa) "انصراف" else "Cancel", color = palette.muted) } },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            if (persist(emptyList())) {
+                                messages.clear()
+                                withContext(Dispatchers.IO) {
+                                    SavedMediaStore.clearAccount(context, accountId)
+                                }
+                                confirmClear = false
+                            } else {
+                                mediaStatus = if (fa) "پاک‌کردن ذخیره نشد؛ دوباره تلاش کن." else "Could not save the clear operation. Try again."
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text(if (fa) "پاک‌کردن" else "Clear", color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }, enabled = !busy) {
+                    Text(if (fa) "انصراف" else "Cancel", color = palette.muted)
+                }
+            },
             containerColor = palette.surface, titleContentColor = Color.White, textContentColor = palette.muted
         )
+    }
+}
+
+@Composable
+private fun SavedMediaImagePreview(
+    context: android.content.Context,
+    accountId: String,
+    attachment: SavedMediaAttachment,
+    fa: Boolean,
+    palette: NightTheme
+) {
+    var imageUri by remember(accountId, attachment.fileName) { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(accountId, attachment.fileName) {
+        imageUri = withContext(Dispatchers.IO) {
+            runCatching { SavedMediaStore.uriFor(context, accountId, attachment) }.getOrNull()
+        }
+    }
+    if (imageUri != null) {
+        AsyncImage(
+            model = imageUri,
+            contentDescription = if (fa) "پیش‌نمایش عکس ذخیره‌شده" else "Saved image preview",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(76.dp).background(palette.card, RoundedCornerShape(8.dp))
+        )
+    } else {
+        Box(
+            Modifier.size(76.dp).background(palette.card, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(if (fa) "عکس" else "Photo", color = palette.muted, fontSize = 10.sp)
+        }
     }
 }
 
