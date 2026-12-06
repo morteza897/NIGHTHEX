@@ -1768,6 +1768,8 @@ private fun SettingsScreen(
     var devicesLoading by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf("") }
     var revokeTarget by remember { mutableStateOf<DeviceSession?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf("") }
     LaunchedEffect(managementExpanded, accessToken) {
         if (managementExpanded) {
             while (true) {
@@ -2308,6 +2310,51 @@ private fun SettingsScreen(
                     }) { Text(if (fa) "لغو دسترسی" else "Revoke") }
                 },
                 dismissButton = { TextButton(onClick = { revokeTarget = null }) { Text(if (fa) "انصراف" else "Cancel") } }
+            )
+        }
+
+        SettingsRow(
+            if (fa) "به‌روزرسانی NIGHTHEX" else "NIGHTHEX updates",
+            if (updateStatus.isBlank()) {
+                if (fa) "بررسی نسخه جدید" else "Check for a new version"
+            } else updateStatus,
+            "↻", palette
+        ) {
+            if (!updateChecking) scope.launch {
+                updateChecking = true
+                updateStatus = if (fa) "در حال بررسی نسخه..." else "Checking for updates..."
+                val result = withContext(Dispatchers.IO) { AppUpdateRepository.latestRelease() }
+                val release = result.getOrNull()
+                if (release == null) {
+                    updateStatus = if (fa) "بررسی نسخه ناموفق بود؛ اتصال اینترنت را بررسی کن." else "Update check failed. Check your internet connection."
+                } else {
+                    val currentVersion = runCatching {
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+                    }.getOrDefault("")
+                    val current = currentVersion.removePrefix("v")
+                    val latest = release.tagName.removePrefix("v")
+                    val newer = latest != current
+                    updateStatus = if (newer) {
+                        if (fa) "نسخه جدید ${release.tagName} موجود است." else "New version ${release.tagName} is available."
+                    } else {
+                        if (fa) "نسخه نصب‌شده: ${currentVersion}؛ آخرین نسخه منتشرشده: ${release.tagName}" else "Installed: ${currentVersion}; latest release: ${release.tagName}"
+                    }
+                    val targetUrl = release.apkUrl ?: release.pageUrl
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure {
+                        updateStatus = if (fa) "لینک انتشار باز نشد." else "Could not open release page."
+                    }
+                }
+                updateChecking = false
+            }
+        }
+        if (updateStatus.isNotBlank()) {
+            Text(
+                if (fa) "نصب به‌روزرسانی با تأیید خود اندروید انجام می‌شود. نسخه جدید باید با همان کلید امضای نسخه نصب‌شده امضا شده باشد."
+                else "Android will ask you to confirm installation. The new APK must use the same signing key as the installed app.",
+                color = palette.muted, fontSize = 9.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 3.dp)
             )
         }
 
