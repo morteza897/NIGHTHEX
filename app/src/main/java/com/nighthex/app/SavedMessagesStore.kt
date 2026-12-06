@@ -6,6 +6,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
 import java.security.KeyStore
+import java.time.Duration
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -16,6 +19,14 @@ object SavedMessagesStore {
     private const val ENTRY = "encrypted_messages"
     private const val KEY_ALIAS = "nighthex_saved_messages_key"
     private const val LAST_CLEANUP_DAY = "last_tehran_cleanup_day"
+    private val TEHRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
+
+    internal fun millisUntilNextTehranMidnight(
+        now: ZonedDateTime = ZonedDateTime.now(TEHRAN_ZONE)
+    ): Long {
+        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(TEHRAN_ZONE)
+        return Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1L)
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -58,7 +69,7 @@ object SavedMessagesStore {
 
     /** Clears local saved messages once the Tehran calendar day changes. */
     fun clearForNewTehranDay(context: Context): Boolean {
-        val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tehran")).toString()
+        val today = java.time.LocalDate.now(TEHRAN_ZONE).toString()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousDay = prefs.getString(LAST_CLEANUP_DAY, null)
         if (previousDay == null) {
