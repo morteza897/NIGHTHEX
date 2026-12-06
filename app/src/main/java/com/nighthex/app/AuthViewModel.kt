@@ -137,6 +137,14 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    fun onDeviceSessionRevoked() {
+        if (_state.value.authenticated) {
+            _state.value = AuthState(
+                message = "This device is no longer authorized. Please sign in again."
+            )
+        }
+    }
+
     fun signOut(deviceId: String) {
         val token = _state.value.accessToken
         _state.value = AuthState()
