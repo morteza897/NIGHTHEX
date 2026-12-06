@@ -47,3 +47,17 @@ object AppUpdateRepository {
         }
     }
 }
+
+internal fun isNewerNighthexVersion(latest: String, installed: String): Boolean {
+    fun parts(value: String): List<Int> =
+        value.removePrefix("v").substringBefore('-').split('.')
+            .map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    val a = parts(latest)
+    val b = parts(installed)
+    for (index in 0 until maxOf(a.size, b.size)) {
+        val left = a.getOrElse(index) { 0 }
+        val right = b.getOrElse(index) { 0 }
+        if (left != right) return left > right
+    }
+    return false
+}
