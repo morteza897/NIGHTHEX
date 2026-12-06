@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,7 @@ fun AuthScreen(
             onValueChange = { email = it },
             label = { Text(if (fa) "ایمیل" else "Email") },
             singleLine = true,
+            textStyle = TextStyle(textDirection = TextDirection.Ltr),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.loading
@@ -71,6 +74,7 @@ fun AuthScreen(
             onValueChange = { password = it },
             label = { Text(if (fa) "رمز عبور" else "Password") },
             singleLine = true,
+            textStyle = TextStyle(textDirection = TextDirection.Ltr),
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.loading
