@@ -2331,19 +2331,19 @@ private fun SettingsScreen(
                     val currentVersion = runCatching {
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
                     }.getOrDefault("")
-                    val current = currentVersion.removePrefix("v")
-                    val latest = release.tagName.removePrefix("v")
-                    val newer = latest != current
+                    val newer = isNewerNighthexVersion(release.tagName, currentVersion)
                     updateStatus = if (newer) {
                         if (fa) "نسخه جدید ${release.tagName} موجود است." else "New version ${release.tagName} is available."
                     } else {
-                        if (fa) "نسخه نصب‌شده: ${currentVersion}؛ آخرین نسخه منتشرشده: ${release.tagName}" else "Installed: ${currentVersion}; latest release: ${release.tagName}"
+                        if (fa) "برنامه به‌روز است؛ نسخه ${currentVersion}" else "App is up to date; version ${currentVersion}"
                     }
-                    val targetUrl = release.apkUrl ?: release.pageUrl
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure {
-                        updateStatus = if (fa) "لینک انتشار باز نشد." else "Could not open release page."
+                    if (newer) {
+                        val targetUrl = release.apkUrl ?: release.pageUrl
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure {
+                            updateStatus = if (fa) "لینک انتشار باز نشد." else "Could not open release page."
+                        }
                     }
                 }
                 updateChecking = false
