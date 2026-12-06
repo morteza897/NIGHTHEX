@@ -12,8 +12,31 @@ jobs:
   signed-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Validate semantic version tag
+        id: version
+        env:
+          VERSION: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          VERSION_NAME="${VERSION#v}"
+          if [[ ! "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Release tag must use vMAJOR.MINOR.PATCH, for example v1.2.3."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          if (( MINOR > 99 || PATCH > 99 || MAJOR > 209999 )); then
+            echo "Version components exceed the supported Android versionCode range."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if (( VERSION_CODE < 1 || VERSION_CODE > 2100000000 )); then
+            echo "Computed Android versionCode is outside the supported range."
+            exit 1
+          fi
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Require release signing secrets
         env:
@@ -46,18 +69,26 @@ jobs:
           KEY_PASSWORD: ${{ secrets.NIGHTHEX_KEY_PASSWORD }}
         run: |
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nighthex-release.keystore"
+          test -s "$RUNNER_TEMP/nighthex-release.keystore"
           echo "NIGHTHEX_KEYSTORE_PATH=$RUNNER_TEMP/nighthex-release.keystore" >> "$GITHUB_ENV"
           echo "NIGHTHEX_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "NIGHTHEX_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "NIGHTHEX_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build signed APK
-        env:
-          VERSION: ${{ github.ref_name }}
         run: |
-          VERSION_NAME="${VERSION#v}"
-          VERSION_CODE="$(printf '%s' "$VERSION_NAME" | awk -F. '{ printf "%d", $1*10000 + $2*100 + $3 }')"
-          gradle :app:assembleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+          gradle :app:assembleRelease \
+            -PversionName="${{ steps.version.outputs.version_name }}" \
+            -PversionCode="${{ steps.version.outputs.version_code }}"
+
+      - name: Verify APK signature
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
