@@ -386,7 +386,7 @@ private fun MessagingShell(
                         Triple("پیام‌ها", 0, Icons.Filled.Email),
                         Triple("تنظیمات", 1, Icons.Filled.Settings)
                     ) else listOf(
-                        Triple("Chats", 0, Icons.Filled.ChatBubbleOutline),
+                        Triple("Chats", 0, Icons.Filled.Email),
                         Triple("Settings", 1, Icons.Filled.Settings)
                     )
                     items.forEach { item ->
@@ -1881,6 +1881,7 @@ private fun SettingsRow(
     palette: NightTheme,
     onClick: () -> Unit
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
             .background(palette.surface, RoundedCornerShape(13.dp))
@@ -1902,7 +1903,7 @@ private fun SettingsRow(
             contentDescription = null,
             tint = palette.muted,
             modifier = Modifier.size(20.dp).graphicsLayer {
-                rotationY = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0f else 180f
+                rotationY = if (isRtl) 0f else 180f
             }
         )
     }
