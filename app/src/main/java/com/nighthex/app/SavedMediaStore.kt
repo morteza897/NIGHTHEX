@@ -164,8 +164,12 @@ object SavedMediaStore {
             SavedMessagesStore.accountStorageSuffix(accountId)
         ).apply { mkdirs() }
         val plainFile = File(accountCache, attachment.fileName)
-        if (!plainFile.isFile || plainFile.length() == 0L) {
+        val completeMarker = File(accountCache, attachment.fileName + ".verified")
+        if (!plainFile.isFile || plainFile.length() == 0L || !completeMarker.isFile) {
             plainFile.delete()
+            completeMarker.delete()
+            val temporaryFile = File(accountCache, attachment.fileName + ".partial")
+            temporaryFile.delete()
             try {
                 encryptedFile.inputStream().use { packed ->
                     val iv = ByteArray(12)
@@ -183,11 +187,15 @@ object SavedMediaStore {
                         )
                     }
                     CipherInputStream(packed, cipher).use { input ->
-                        plainFile.outputStream().use { output -> input.copyTo(output) }
+                        temporaryFile.outputStream().use { output -> input.copyTo(output) }
                     }
                 }
+                check(temporaryFile.renameTo(plainFile)) { "Could not finalize decrypted media cache" }
+                check(completeMarker.createNewFile()) { "Could not verify decrypted media cache" }
             } catch (error: Exception) {
+                temporaryFile.delete()
                 plainFile.delete()
+                completeMarker.delete()
                 throw error
             }
         }
@@ -213,7 +221,11 @@ object SavedMediaStore {
         File(
             File(File(context.cacheDir, "saved-media-share"), SavedMessagesStore.accountStorageSuffix(accountId)),
             attachment.fileName
-        ).delete()
+        ).let { cacheDir ->
+            File(cacheDir, attachment.fileName).delete()
+            File(cacheDir, attachment.fileName + ".verified").delete()
+            File(cacheDir, attachment.fileName + ".partial").delete()
+        }
     }
 
     fun clearAccount(context: Context, accountId: String) {
