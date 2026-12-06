@@ -32,7 +32,9 @@ data class DeviceSession(val deviceId: String, val createdAt: String, val lastSe
 data class AdminMember(
     val userId: String, val username: String, val displayName: String,
     val joinedAt: String, val isBlocked: Boolean, val blockReason: String?,
-    val isRemovedFromChannel: Boolean
+    val isRemovedFromChannel: Boolean,
+    val isOnline: Boolean = false,
+    val lastSeenAt: String? = null
 )
 
 data class RepositoryResult<T>(
@@ -106,6 +108,13 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun touchCurrentDevice(token: String, deviceId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/touch_my_device_session", token, "POST",
+            JSONObject().put("p_device_id", deviceId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return RepositoryResult(value = raw.trim().equals("true", ignoreCase = true))
+    }
+
     fun loadMyDeviceSessions(token: String): RepositoryResult<List<DeviceSession>> {
         val result = request("rpc/get_my_device_sessions", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
@@ -173,9 +182,20 @@ object MessagingRepository {
         val raw = result.value ?: return RepositoryResult(error = result.error)
         return try {
             val rows = JSONArray(raw)
+            val presenceRaw = request("rpc/admin_get_member_presence", token, "POST", JSONObject()).value
+            val presence = runCatching {
+                val presenceRows = JSONArray(presenceRaw ?: "[]")
+                buildMap {
+                    for (i in 0 until presenceRows.length()) {
+                        val item = presenceRows.getJSONObject(i)
+                        put(item.optString("user_id"), item)
+                    }
+                }
+            }.getOrDefault(emptyMap())
             RepositoryResult(value = buildList {
                 for (i in 0 until rows.length()) {
                     val row = rows.getJSONObject(i)
+                    val presenceRow = presence[row.optString("user_id")]
                     add(AdminMember(
                         userId = row.optString("user_id"),
                         username = row.optString("username"),
@@ -183,7 +203,9 @@ object MessagingRepository {
                         joinedAt = row.optString("joined_at"),
                         isBlocked = row.optBoolean("is_blocked"),
                         blockReason = row.optString("block_reason").takeIf { it.isNotBlank() && it != "null" },
-                        isRemovedFromChannel = row.optBoolean("is_removed_from_channel")
+                        isRemovedFromChannel = row.optBoolean("is_removed_from_channel"),
+                        isOnline = presenceRow?.optBoolean("is_online") == true,
+                        lastSeenAt = presenceRow?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
                     ))
                 }
             })
