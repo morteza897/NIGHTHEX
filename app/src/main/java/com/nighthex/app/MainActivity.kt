@@ -91,6 +91,7 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SavedMediaStore.clearTemporaryShares(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
         val secureUnlockAvailable = BiometricManager.from(this).canAuthenticate(
