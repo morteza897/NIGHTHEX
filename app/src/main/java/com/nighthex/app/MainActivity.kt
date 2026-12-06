@@ -2391,6 +2391,20 @@ private fun SettingsScreen(
         }
 
         SettingsRow(
+            if (fa) "تنظیمات اعلان‌ها" else "Notification settings",
+            if (fa) "فعال‌سازی اعلان‌های NIGHTHEX در تنظیمات اندروید" else "Enable NIGHTHEX notifications in Android settings",
+            "🔔", palette
+        ) {
+            val notificationSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            runCatching { context.startActivity(notificationSettings) }
+                .onFailure {
+                    draftStatus = if (fa) "تنظیمات اعلان‌های اندروید باز نشد." else "Could not open Android notification settings."
+                }
+        }
+
+        SettingsRow(
             if (fa) "قفل برنامه" else "App lock",
             if (appLockEnabled) {
                 if (fa) "فعال — اثر انگشت یا قفل صفحه" else "On — biometrics or device lock"
