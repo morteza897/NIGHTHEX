@@ -69,10 +69,10 @@ private val NightThemes = mapOf(
 )
 
 private fun themeLabel(id: String, fa: Boolean): String = when (id) {
-    "hacker" -> if (fa) "هکری" else "Hacker"
-    "tactical" -> if (fa) "تاکتیکال" else "Tactical"
-    "royal" -> if (fa) "سلطنتی" else "Royal"
-    else -> if (fa) "پیش‌فرض" else "Default"
+    "hacker" -> "Hacker"
+    "tactical" -> "Tactical"
+    "royal" -> "Royal"
+    else -> "Future"
 }
 
 class MainActivity : FragmentActivity() {
