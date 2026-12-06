@@ -29,7 +29,9 @@ These are mandatory additions to the product requirements and must be implemente
 
 - Text notes remain encrypted with AES-GCM using an account-scoped Android Keystore key and encrypted SharedPreferences.
 - Photos, videos, audio, and other selected documents are copied into account-scoped app-private storage, encrypted at rest with AES-GCM, and limited to 250 MiB per attachment.
-- The user can open/play supported files through Android apps; Android's document picker is used, so NIGHTHEX does not need broad storage permission.
+- Images show an in-app thumbnail preview. Videos, audio, and other supported documents open through Android's installed viewer/player apps; Android's document picker is used, so NIGHTHEX does not need broad storage permission.
+- Attachment metadata is committed before the UI confirms success. If metadata persistence fails, the newly imported encrypted file is removed rather than becoming an orphan.
+- Decrypted preview/open copies are created only in account-scoped private cache, finalized atomically after authenticated decryption, and removed when the saved attachment is deleted.
 - Saved Messages no longer has a Tehran-midnight deletion timer. Shared channel/chat cleanup remains separate and unchanged.
 - App-private files survive normal app restarts and app updates, but Android removes them if the app is uninstalled or its data is cleared. Export/restore across uninstall is not implemented.
 
