@@ -66,6 +66,7 @@ class NighthexNtfyService : Service() {
     private fun listen(topic: String) {
         val prefs = getSharedPreferences("nighthex_ntfy", MODE_PRIVATE)
         var since = prefs.getLong("last_event_time", 0L).takeIf { it > 0L }?.toString() ?: "now"
+        var lastEventId = prefs.getString("last_event_id", null)
 
         while (running) {
             try {
@@ -82,13 +83,19 @@ class NighthexNtfyService : Service() {
                         val line = source.readUtf8Line() ?: break
                         if (line.isBlank()) continue
                         val event = runCatching { JSONObject(line) }.getOrNull() ?: continue
-                        if (event.optString("event") != "message") continue
+                        val eventType = event.optString("event")
                         val eventTime = event.optLong("time", 0L)
+                        val eventId = event.optString("id").ifBlank { eventTime.toString() }
+                        if (!NtfyEventPolicy.shouldNotify(eventType, eventId, lastEventId)) continue
                         if (eventTime > 0L) {
-                            prefs.edit().putLong("last_event_time", eventTime).apply()
                             since = eventTime.toString()
+                            prefs.edit().putLong("last_event_time", eventTime).apply()
                         }
-                        showMessageNotification(event.optString("id", eventTime.toString()))
+                        if (eventId.isNotBlank()) {
+                            lastEventId = eventId
+                            prefs.edit().putString("last_event_id", eventId).apply()
+                        }
+                        showMessageNotification(eventId)
                     }
                 }
             } catch (_: Exception) {
