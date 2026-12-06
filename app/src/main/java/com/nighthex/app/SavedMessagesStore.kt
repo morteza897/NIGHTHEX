@@ -65,10 +65,16 @@ object SavedMessagesStore {
                 val encryptor = Cipher.getInstance("AES/GCM/NoPadding")
                 encryptor.init(Cipher.ENCRYPT_MODE, key(accountId))
                 val encrypted = encryptor.iv + encryptor.doFinal(plaintext)
-                val editor = prefs.edit().putString(targetKey, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                editor.remove(LEGACY_ENTRY).remove("last_tehran_cleanup_day").apply()
-                runCatching {
-                    KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LEGACY_KEY_ALIAS)
+                val committed = prefs.edit()
+                    .putString(targetKey, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .remove(LEGACY_ENTRY)
+                    .remove("last_tehran_cleanup_day")
+                    .commit()
+                if (committed) {
+                    runCatching {
+                        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                            .deleteEntry(LEGACY_KEY_ALIAS)
+                    }
                 }
             } catch (_: Exception) {
                 // Preserve old ciphertext and key if authenticated migration fails.
@@ -101,10 +107,10 @@ object SavedMessagesStore {
         }
     }
 
-    fun save(context: Context, accountId: String, messages: List<String>) {
-        if (accountId.isBlank()) return
+    fun save(context: Context, accountId: String, messages: List<String>): Boolean {
+        if (accountId.isBlank()) return false
         migrateLegacyData(context, accountId)
-        try {
+        return try {
             val suffix = accountStorageSuffix(accountId)
             val array = JSONArray()
             messages.forEach { array.put(it) }
@@ -113,9 +119,10 @@ object SavedMessagesStore {
             val packed = cipher.iv + cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
             val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(ENTRY_PREFIX + suffix, encoded).apply()
+                .edit().putString(ENTRY_PREFIX + suffix, encoded).commit()
         } catch (_: Exception) {
             // Never fall back to storing private notes as plaintext.
+            false
         }
     }
 }
