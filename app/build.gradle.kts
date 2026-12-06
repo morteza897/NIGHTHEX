@@ -12,8 +12,25 @@ android {
         applicationId = "com.nighthex.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("NIGHTHEX_KEYSTORE_PATH") ?: "nighthex-release.keystore"
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("NIGHTHEX_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("NIGHTHEX_KEY_ALIAS")
+            keyPassword = System.getenv("NIGHTHEX_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
