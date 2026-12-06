@@ -523,18 +523,8 @@ private fun NightlyCleanupBanner(
         }
     }
 
-    val tehranZone = remember { java.time.ZoneId.of("Asia/Tehran") }
-    val nextMidnightMillis = remember(nowMillis) {
-        java.time.Instant.ofEpochMilli(nowMillis)
-            .atZone(tehranZone)
-            .toLocalDate()
-            .plusDays(1)
-            .atStartOfDay(tehranZone)
-            .toInstant()
-            .toEpochMilli()
-    }
-    val remainingMillis = nextMidnightMillis - nowMillis
-    if (remainingMillis !in 1L..900_000L) return
+    val remainingMillis = millisUntilTehranMidnight(nowMillis)
+    if (!shouldShowTehranCleanupCountdown(nowMillis)) return
 
     val totalSeconds = (remainingMillis + 999L) / 1000L
     val minutes = totalSeconds / 60L
