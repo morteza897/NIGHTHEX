@@ -1033,6 +1033,18 @@ private fun InboxRow(
     }
 }
 
+private fun formatChannelCreatedAt(value: String): String {
+    if (value.isBlank()) return ""
+    return try {
+        val instant = java.time.Instant.parse(value)
+        val formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd")
+            .withZone(java.time.ZoneId.systemDefault())
+        formatter.format(instant)
+    } catch (_: Exception) {
+        value.substringBefore('T').take(10)
+    }
+}
+
 private fun formatInboxTimestamp(value: String?): String {
     if (value.isNullOrBlank()) return ""
     return try {
@@ -1126,6 +1138,10 @@ private fun ConversationScreen(
     var attachmentBusy by remember { mutableStateOf(false) }
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
+    var showChannelDetails by remember { mutableStateOf(false) }
+    var channelDetailsLoading by remember { mutableStateOf(false) }
+    var channelDetailsError by remember { mutableStateOf("") }
+    var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> selectedAttachment = uri }
     LaunchedEffect(entry.id, accessToken, messagesRetry) {
@@ -1163,6 +1179,95 @@ private fun ConversationScreen(
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
+        if (entry.type == "main") {
+            TextButton(
+                onClick = {
+                    showChannelDetails = !showChannelDetails
+                    if (showChannelDetails && channelDetails == null && !channelDetailsLoading) {
+                        scope.launch {
+                            channelDetailsLoading = true
+                            channelDetailsError = ""
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadMainChannelDetails(accessToken)
+                            }
+                            channelDetails = result.value
+                            channelDetailsError = result.error.orEmpty()
+                            channelDetailsLoading = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (fa) "ⓘ  اطلاعات کانال" else "ⓘ  Channel information",
+                    color = palette.accent, fontSize = 12.sp)
+            }
+            if (showChannelDetails) {
+                Column(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .background(palette.surface, RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (channelDetailsLoading) {
+                        LoadingStatePanel(fa, palette, if (fa) "در حال دریافت اطلاعات کانال…" else "Loading channel details…")
+                    } else if (channelDetailsError.isNotBlank()) {
+                        Text(channelDetailsError, color = palette.muted, fontSize = 11.sp)
+                        Text(
+                            if (fa) "تلاش دوباره" else "Try again",
+                            color = palette.accent,
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    channelDetailsLoading = true
+                                    channelDetailsError = ""
+                                    val result = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadMainChannelDetails(accessToken)
+                                    }
+                                    channelDetails = result.value
+                                    channelDetailsError = result.error.orEmpty()
+                                    channelDetailsLoading = false
+                                }
+                            }.padding(vertical = 5.dp)
+                        )
+                    } else {
+                        val details = channelDetails
+                        if (details != null) {
+                            Text(details.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                details.description.ifBlank { if (fa) "بدون توضیحات" else "No description" },
+                                color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp
+                            )
+                            Text(
+                                if (details.isPrivate) {
+                                    if (fa) "خصوصی · فقط اعضای مجاز" else "Private · invited members only"
+                                } else {
+                                    if (fa) "عمومی" else "Public"
+                                },
+                                color = palette.accent, fontSize = 11.sp
+                            )
+                            Text(
+                                if (fa) "تعداد اعضا: ${details.memberCount}" else "Members: ${details.memberCount}",
+                                color = Color.White, fontSize = 11.sp
+                            )
+                            if (details.ownerDisplayName.isNotBlank()) {
+                                Text(
+                                    (if (fa) "مدیر کانال: " else "Channel owner: ") +
+                                        details.ownerDisplayName +
+                                        details.ownerUsername.takeIf { it.isNotBlank() }?.let { " (@$it)" }.orEmpty(),
+                                    color = palette.muted, fontSize = 11.sp
+                                )
+                            }
+                            val createdLabel = formatChannelCreatedAt(details.createdAt)
+                            if (createdLabel.isNotBlank()) {
+                                Text(
+                                    (if (fa) "تاریخ ایجاد: " else "Created: ") + createdLabel,
+                                    color = palette.muted, fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (messagesLoading && rows.isEmpty()) {
                 item { LoadingStatePanel(fa, palette, if (fa) "در حال دریافت گفتگو…" else "Loading conversation…") }
