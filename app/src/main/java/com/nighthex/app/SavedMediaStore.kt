@@ -4,9 +4,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import org.json.JSONObject
 import java.io.File
+import java.security.KeyStore
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class SavedMediaAttachment(
     val fileName: String,
@@ -18,6 +27,22 @@ data class SavedMediaAttachment(
 object SavedMediaStore {
     private const val MARKER = "__NIGHTHEX_MEDIA_V1__:"
     private const val AUTHORITY_SUFFIX = ".files"
+    private const val KEY_ALIAS_PREFIX = "nighthex_saved_media_key_"
+    private const val MAX_ATTACHMENT_BYTES = 250L * 1024L * 1024L
+
+    private fun key(context: Context, accountId: String): SecretKey {
+        val alias = KEY_ALIAS_PREFIX + SavedMessagesStore.accountStorageSuffix(accountId)
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build())
+            generateKey()
+        }
+    }
 
     private fun accountDir(context: Context, accountId: String): File {
         val suffix = SavedMessagesStore.accountStorageSuffix(accountId)
@@ -34,10 +59,27 @@ object SavedMediaStore {
             }?.takeIf { it.isNotBlank() } ?: "attachment"
         val extension = displayName.substringAfterLast('.', "").takeIf { it.length in 1..10 }
         val safeName = UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: "")
+        val size = resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L } ?: -1L
+        require(size <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
         val destination = File(accountDir(context, accountId), safeName)
-        resolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Cannot read selected file" }
-            destination.outputStream().use { output -> input.copyTo(output) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(context, accountId)) }
+        destination.outputStream().use { fileOutput ->
+            fileOutput.write(cipher.iv)
+            CipherOutputStream(fileOutput, cipher).use { encryptedOutput ->
+                resolver.openInputStream(uri).use { input ->
+                    requireNotNull(input) { "Cannot read selected file" }
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
+                        encryptedOutput.write(buffer, 0, count)
+                    }
+                }
+            }
         }
         val kind = when {
             mime.startsWith("image/") -> "image"
@@ -68,9 +110,24 @@ object SavedMediaStore {
     }
 
     fun uriFor(context: Context, accountId: String, attachment: SavedMediaAttachment): Uri? {
-        val file = File(accountDir(context, accountId), attachment.fileName)
-        if (!file.isFile) return null
-        return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
+        val encryptedFile = File(accountDir(context, accountId), attachment.fileName)
+        if (!encryptedFile.isFile || encryptedFile.length() <= 12L) return null
+        val shareDir = File(context.cacheDir, "saved-media-share").apply { mkdirs() }
+        shareDir.listFiles()?.forEach { it.delete() }
+        val plainFile = File(shareDir, attachment.fileName)
+        val packed = encryptedFile.inputStream()
+        val iv = ByteArray(12)
+        if (packed.read(iv) != iv.size) {
+            packed.close()
+            return null
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(context, accountId), GCMParameterSpec(128, iv))
+        }
+        CipherInputStream(packed, cipher).use { input ->
+            plainFile.outputStream().use { output -> input.copyTo(output) }
+        }
+        return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, plainFile)
     }
 
     fun open(context: Context, accountId: String, attachment: SavedMediaAttachment): Boolean {
