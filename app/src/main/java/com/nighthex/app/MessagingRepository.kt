@@ -32,6 +32,16 @@ data class ChatMessage(
     val attachmentName: String? = null
 )
 
+data class ChannelDetails(
+    val name: String,
+    val description: String,
+    val isPrivate: Boolean,
+    val memberCount: Int,
+    val createdAt: String,
+    val ownerDisplayName: String,
+    val ownerUsername: String
+)
+
 data class AccountAccess(val isBlocked: Boolean, val blockReason: String?, val isAdmin: Boolean)
 
 data class DeviceSession(val deviceId: String, val createdAt: String, val lastSeenAt: String)
@@ -308,6 +318,53 @@ object MessagingRepository {
             else RepositoryResult(value = id)
         } catch (_: Exception) {
             RepositoryResult(error = "Main channel response could not be read.")
+        }
+    }
+
+    fun loadMainChannelDetails(token: String): RepositoryResult<ChannelDetails> {
+        val channel = mainChannelId(token)
+        val id = channel.value ?: return RepositoryResult(error = channel.error)
+        val channelResult = request(
+            "channels?id=eq.${encoded(id)}&select=name,description,is_private,owner_id,created_at",
+            token
+        )
+        val channelRaw = channelResult.value ?: return RepositoryResult(error = channelResult.error)
+        return try {
+            val channelRows = JSONArray(channelRaw)
+            if (channelRows.length() == 0) return RepositoryResult(error = "Main channel details are unavailable.")
+            val row = channelRows.getJSONObject(0)
+            val memberResult = request(
+                "channel_members?channel_id=eq.${encoded(id)}&select=user_id",
+                token
+            )
+            val memberRaw = memberResult.value ?: return RepositoryResult(error = memberResult.error)
+            val ownerId = row.optString("owner_id").takeIf { it.isNotBlank() && it != "null" }
+            var ownerName = ""
+            var ownerUsername = ""
+            if (ownerId != null) {
+                val ownerResult = request(
+                    "user_profiles?id=eq.${encoded(ownerId)}&select=display_name,username",
+                    token
+                )
+                val ownerRaw = ownerResult.value ?: return RepositoryResult(error = ownerResult.error)
+                val owners = JSONArray(ownerRaw)
+                if (owners.length() > 0) {
+                    ownerName = owners.getJSONObject(0).optString("display_name")
+                    ownerUsername = owners.getJSONObject(0).optString("username")
+                        .takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                }
+            }
+            RepositoryResult(value = ChannelDetails(
+                name = row.optString("name", "NIGHTHEX"),
+                description = row.optString("description"),
+                isPrivate = row.optBoolean("is_private"),
+                memberCount = JSONArray(memberRaw).length(),
+                createdAt = row.optString("created_at"),
+                ownerDisplayName = ownerName,
+                ownerUsername = ownerUsername
+            ))
+        } catch (_: Exception) {
+            RepositoryResult(error = "Main channel details could not be read.")
         }
     }
 
