@@ -218,14 +218,13 @@ object SavedMediaStore {
     fun delete(context: Context, accountId: String, attachment: SavedMediaAttachment) {
         if (!isSafeStoredFileName(attachment.fileName)) return
         File(accountDir(context, accountId), attachment.fileName).delete()
-        File(
-            File(File(context.cacheDir, "saved-media-share"), SavedMessagesStore.accountStorageSuffix(accountId)),
-            attachment.fileName
-        ).let { cacheDir ->
-            File(cacheDir, attachment.fileName).delete()
-            File(cacheDir, attachment.fileName + ".verified").delete()
-            File(cacheDir, attachment.fileName + ".partial").delete()
-        }
+        val cacheDir = File(
+            File(context.cacheDir, "saved-media-share"),
+            SavedMessagesStore.accountStorageSuffix(accountId)
+        )
+        File(cacheDir, attachment.fileName).delete()
+        File(cacheDir, attachment.fileName + ".verified").delete()
+        File(cacheDir, attachment.fileName + ".partial").delete()
     }
 
     fun clearAccount(context: Context, accountId: String) {
