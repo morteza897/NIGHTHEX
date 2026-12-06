@@ -76,6 +76,9 @@ private val NightThemes = mapOf(
     "royal" to NightTheme(Color(0xFF100F12), Color(0xFF1A181D), Color(0xFF29252C), Color(0xFFC5A45C), Color(0xFFA99EAA), Color(0xFF403743))
 )
 
+internal fun nighthexContentWidthLimitDp(availableWidthDp: Int): Int =
+    if (availableWidthDp >= 840) 760 else availableWidthDp.coerceAtLeast(0)
+
 private fun themeLabel(id: String, fa: Boolean): String = when (id) {
     "hacker" -> "Hacker"
     "tactical" -> "Tactical"
@@ -408,9 +411,17 @@ private fun MessagingShell(
             }
         }
     ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).background(palette.background)
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(padding).background(palette.background),
+            contentAlignment = Alignment.TopCenter
         ) {
+            val contentWidthLimit = nighthexContentWidthLimitDp(maxWidth.value.toInt()).dp
+            Column(
+                modifier = Modifier.fillMaxHeight()
+                    .widthIn(max = contentWidthLimit)
+                    .fillMaxWidth()
+                    .background(palette.background)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
                 horizontalArrangement = Arrangement.Start,
@@ -488,6 +499,7 @@ private fun MessagingShell(
                     isAdmin = isAdmin,
                     deviceId = deviceId
                 )
+            }
             }
         }
     }
@@ -1212,7 +1224,9 @@ private fun ContactsScreen(
         val profile = withContext(Dispatchers.IO) { UserProfileRepository.getProfile(userId, accessToken) }
         ownUsername = profile?.username ?: "member_" + userId.replace("-", "").take(10)
     }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+    ) {
         ScreenTitle(
             if (fa) "مخاطبین" else "Contacts",
             if (fa) "جست‌وجوی اعضای NIGHTHEX با شناسه کاربری" else "Find NIGHTHEX members by username",
