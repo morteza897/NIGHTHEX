@@ -23,7 +23,23 @@ These are mandatory additions to the product requirements and must be implemente
 
 1. **Rich Saved Messages:** each personal note can include text and attached photos, videos, and audio recordings/files. The UI must support viewing or playing supported attachments and removing individual attachments safely.
 2. **Persistent phone storage:** Saved Messages and their media attachments must be stored persistently in the device's app-private storage (or an explicitly selected user storage location where appropriate). They must be excluded from the daily Tehran cleanup. Storage must survive app restarts and ordinary app updates. Do not promise survival after the user uninstalls the app or clears its data unless a verified backup/export or cloud-sync feature is implemented.
-3. **User-controlled app updates:** provide a reliable update path so the owner can publish a new signed release and installed users can discover and install it. Updates must preserve the application's signing identity and package ID, verify release integrity, explain version/changelog, and use Android's supported installation flow with the user's confirmation. Do not claim silent installation or automatic background replacement is possible for ordinary sideloaded apps. Evaluate a trusted distribution channel and provide a clear fallback update path.
+3. **User-controlled app updates:** the Settings screen checks the GitHub latest release, compares numeric version components, and opens the signed APK asset or release page when a newer version exists. A tag-triggered release workflow builds and publishes the APK. Android verifies package signing identity and asks the user to confirm installation; silent installation is not claimed.
+
+## Saved Messages implementation
+
+- Text notes remain encrypted with AES-GCM using an account-scoped Android Keystore key and encrypted SharedPreferences.
+- Photos, videos, audio, and other selected documents are copied into account-scoped app-private storage, encrypted at rest with AES-GCM, and limited to 250 MiB per attachment.
+- The user can open/play supported files through Android apps; Android's document picker is used, so NIGHTHEX does not need broad storage permission.
+- Saved Messages no longer has a Tehran-midnight deletion timer. Shared channel/chat cleanup remains separate and unchanged.
+- App-private files survive normal app restarts and app updates, but Android removes them if the app is uninstalled or its data is cleared. Export/restore across uninstall is not implemented.
+
+## App update implementation
+
+- Settings checks the GitHub latest release and opens the APK asset when a numerically newer tag is published.
+- Push a semantic version tag such as v1.2.3 to trigger the signed-release workflow.
+- Before publishing any tag, configure these repository Actions secrets: NIGHTHEX_KEYSTORE_BASE64, NIGHTHEX_KEYSTORE_PASSWORD, NIGHTHEX_KEY_ALIAS, and NIGHTHEX_KEY_PASSWORD.
+- The signing keystore must be the same keystore used for the first installed NIGHTHEX release and must be backed up securely. Never commit it or paste it into chat. If an earlier installed APK was signed with a different key, Android will reject the update.
+- The app update flow is not yet physically tested. First release signing secrets and a compatible signing key must be configured by the owner.
 
 ## Backend
 
@@ -37,7 +53,7 @@ GitHub Actions validates Kotlin compilation and JVM unit tests. A passing CI run
 - real sign-up, email confirmation, and sign-in tests;
 - two-account and two-device messaging/moderation tests;
 - attachment upload, download, and midnight cleanup tests;
-- Saved Messages persistence, rich-media attachment, and update-installation tests on physical devices;
+- Saved Messages persistence, encrypted rich-media attachment, and update-installation tests on physical devices;
 - ntfy notification delivery and long-running foreground-service tests on Android 9+ and Android 13+;
 - physical-device checks for biometric/device-credential lock and notification behavior.
 
