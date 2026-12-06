@@ -1,0 +1,33 @@
+name: NIGHTHEX signing check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-signing-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets without building an APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NIGHTHEX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NIGHTHEX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NIGHTHEX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NIGHTHEX_KEY_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A required signing secret is missing."
+              exit 1
+            fi
+          done
+          echo "All four signing secrets are present."
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nighthex-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/nighthex-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Keystore file, password, and alias are valid."
+          echo "No APK was built and no release was published."
