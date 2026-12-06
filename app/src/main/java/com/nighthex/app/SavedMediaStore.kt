@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
@@ -29,6 +30,10 @@ object SavedMediaStore {
     private const val AUTHORITY_SUFFIX = ".files"
     private const val KEY_ALIAS_PREFIX = "nighthex_saved_media_key_"
     private const val MAX_ATTACHMENT_BYTES = 250L * 1024L * 1024L
+    private val storedFilePattern = Regex("^[0-9a-fA-F-]{36}(\\\\.[A-Za-z0-9]{1,10})?$")
+
+    internal fun isSafeStoredFileName(fileName: String): Boolean =
+        storedFilePattern.matches(fileName)
 
     private fun key(context: Context, accountId: String): SecretKey {
         val alias = KEY_ALIAS_PREFIX + SavedMessagesStore.accountStorageSuffix(accountId)
@@ -52,7 +57,8 @@ object SavedMediaStore {
     fun import(context: Context, accountId: String, uri: Uri): SavedMediaAttachment {
         require(accountId.isNotBlank()) { "Account is required" }
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val mime = runCatching { resolver.getType(uri) }
+            .getOrNull()?.takeIf { it.matches(Regex("^[A-Za-z0-9!#        val mime = resolver.getType(uri) ?: "application/octet-stream"
         val displayName = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -61,6 +67,28 @@ object SavedMediaStore {
         val safeName = UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: "")
         val size = resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L } ?: -1L
+^_.+-]+/[A-Za-z0-9!#        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val displayName = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }?.takeIf { it.isNotBlank() } ?: "attachment"
+        val extension = displayName.substringAfterLast('.', "").takeIf { it.length in 1..10 }
+        val safeName = UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: "")
+        val size = resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L } ?: -1L
+^_.+-]+$")) }
+            ?: "application/octet-stream"
+        val displayName = runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()?.takeIf { it.isNotBlank() }?.take(255) ?: "attachment"
+        val extension = displayName.substringAfterLast('.', "")
+            .takeIf { it.matches(Regex("^[A-Za-z0-9]{1,10}$")) }
+        val safeName = UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: "")
+        val size = runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L } ?: -1L
+        }.getOrDefault(-1L)
         require(size <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
         val destination = File(accountDir(context, accountId), safeName)
         try {
@@ -105,6 +133,16 @@ object SavedMediaStore {
         if (!value.startsWith(MARKER)) return null
         return runCatching {
             val json = JSONObject(value.removePrefix(MARKER))
+            val fileName = json.getString("file")
+            val displayName = json.getString("name").take(255)
+            val mimeType = json.getString("mime")
+            val kind = json.getString("kind")
+            if (!isSafeStoredFileName(fileName)) return null
+            if (kind !in setOf("image", "video", "audio", "file")) return null
+            if (!mimeType.matches(Regex("^[A-Za-z0-9!#    fun decode(value: String): SavedMediaAttachment? {
+        if (!value.startsWith(MARKER)) return null
+        return runCatching {
+            val json = JSONObject(value.removePrefix(MARKER))
             SavedMediaAttachment(
                 fileName = json.getString("file"),
                 displayName = json.getString("name"),
@@ -133,6 +171,77 @@ object SavedMediaStore {
             plainFile.outputStream().use { output -> input.copyTo(output) }
         }
         return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, plainFile)
+    }^_.+-]+/[A-Za-z0-9!#    fun decode(value: String): SavedMediaAttachment? {
+        if (!value.startsWith(MARKER)) return null
+        return runCatching {
+            val json = JSONObject(value.removePrefix(MARKER))
+            SavedMediaAttachment(
+                fileName = json.getString("file"),
+                displayName = json.getString("name"),
+                mimeType = json.getString("mime"),
+                kind = json.getString("kind")
+            )
+        }.getOrNull()
+    }
+
+    fun uriFor(context: Context, accountId: String, attachment: SavedMediaAttachment): Uri? {
+        val encryptedFile = File(accountDir(context, accountId), attachment.fileName)
+        if (!encryptedFile.isFile || encryptedFile.length() <= 12L) return null
+        val shareDir = File(context.cacheDir, "saved-media-share").apply { mkdirs() }
+        shareDir.listFiles()?.forEach { it.delete() }
+        val plainFile = File(shareDir, attachment.fileName)
+        val packed = encryptedFile.inputStream()
+        val iv = ByteArray(12)
+        if (packed.read(iv) != iv.size) {
+            packed.close()
+            return null
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(context, accountId), GCMParameterSpec(128, iv))
+        }
+        CipherInputStream(packed, cipher).use { input ->
+            plainFile.outputStream().use { output -> input.copyTo(output) }
+        }
+        return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, plainFile)
+    }^_.+-]+$"))) return null
+            SavedMediaAttachment(fileName, displayName, mimeType, kind)
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun uriFor(context: Context, accountId: String, attachment: SavedMediaAttachment): Uri? {
+        if (accountId.isBlank() || !isSafeStoredFileName(attachment.fileName)) return null
+        val encryptedFile = File(accountDir(context, accountId), attachment.fileName)
+        if (!encryptedFile.isFile || encryptedFile.length() <= 12L) return null
+        val accountCache = File(
+            File(context.cacheDir, "saved-media-share"),
+            SavedMessagesStore.accountStorageSuffix(accountId)
+        ).apply { mkdirs() }
+        val plainFile = File(accountCache, attachment.fileName)
+        if (!plainFile.isFile || plainFile.length() == 0L) {
+            plainFile.delete()
+            try {
+                encryptedFile.inputStream().use { packed ->
+                    val iv = ByteArray(12)
+                    var offset = 0
+                    while (offset < iv.size) {
+                        val count = packed.read(iv, offset, iv.size - offset)
+                        if (count < 0) throw java.io.EOFException("Missing media IV")
+                        offset += count
+                    }
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                        init(Cipher.DECRYPT_MODE, key(context, accountId), GCMParameterSpec(128, iv))
+                    }
+                    CipherInputStream(packed, cipher).use { input ->
+                        plainFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            } catch (error: Exception) {
+                plainFile.delete()
+                throw error
+            }
+        }
+        return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, plainFile)
     }
 
     fun open(context: Context, accountId: String, attachment: SavedMediaAttachment): Boolean {
@@ -144,12 +253,19 @@ object SavedMediaStore {
     }
 
     fun delete(context: Context, accountId: String, attachment: SavedMediaAttachment) {
+        if (!isSafeStoredFileName(attachment.fileName)) return
         File(accountDir(context, accountId), attachment.fileName).delete()
-        File(File(context.cacheDir, "saved-media-share"), attachment.fileName).delete()
+        File(
+            File(File(context.cacheDir, "saved-media-share"), SavedMessagesStore.accountStorageSuffix(accountId)),
+            attachment.fileName
+        ).delete()
     }
 
     fun clearAccount(context: Context, accountId: String) {
         accountDir(context, accountId).deleteRecursively()
-        File(context.cacheDir, "saved-media-share").deleteRecursively()
+        File(
+            File(context.cacheDir, "saved-media-share"),
+            SavedMessagesStore.accountStorageSuffix(accountId)
+        ).deleteRecursively()
     }
 }
