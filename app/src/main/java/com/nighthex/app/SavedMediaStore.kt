@@ -63,23 +63,28 @@ object SavedMediaStore {
             ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L } ?: -1L
         require(size <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
         val destination = File(accountDir(context, accountId), safeName)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(context, accountId)) }
-        destination.outputStream().use { fileOutput ->
-            fileOutput.write(cipher.iv)
-            CipherOutputStream(fileOutput, cipher).use { encryptedOutput ->
-                resolver.openInputStream(uri).use { input ->
-                    requireNotNull(input) { "Cannot read selected file" }
-                    val buffer = ByteArray(16 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
-                        encryptedOutput.write(buffer, 0, count)
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(context, accountId)) }
+            destination.outputStream().use { fileOutput ->
+                fileOutput.write(cipher.iv)
+                CipherOutputStream(fileOutput, cipher).use { encryptedOutput ->
+                    resolver.openInputStream(uri).use { input ->
+                        requireNotNull(input) { "Cannot read selected file" }
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
+                            encryptedOutput.write(buffer, 0, count)
+                        }
                     }
                 }
             }
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
         }
         val kind = when {
             mime.startsWith("image/") -> "image"
