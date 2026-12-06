@@ -83,24 +83,31 @@ object SavedMessagesStore {
             }
         }
 
-    private fun decryptMessages(packedText: String, accountId: String): List<String>? =
-        try {
+    private fun decryptMessages(packedText: String, accountId: String): List<String>? {
+        return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
-            if (packed.size <= 12) return null
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                key(accountId),
-                GCMParameterSpec(128, packed.copyOfRange(0, 12))
-            )
-            val json = String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
-            val array = JSONArray(json)
-            buildList {
-                for (i in 0 until array.length()) add(array.getString(i))
+            if (packed.size <= 12) {
+                null
+            } else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    key(accountId),
+                    GCMParameterSpec(128, packed.copyOfRange(0, 12))
+                )
+                val json = String(
+                    cipher.doFinal(packed.copyOfRange(12, packed.size)),
+                    Charsets.UTF_8
+                )
+                val array = JSONArray(json)
+                buildList {
+                    for (i in 0 until array.length()) add(array.getString(i))
+                }
             }
         } catch (_: Exception) {
             null
         }
+    }
 
     fun load(context: Context, accountId: String): List<String> {
         if (accountId.isBlank() || !migrateLegacyData(context, accountId)) return emptyList()
