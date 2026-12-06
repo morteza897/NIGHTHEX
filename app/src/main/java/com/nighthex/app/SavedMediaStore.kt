@@ -145,9 +145,11 @@ object SavedMediaStore {
 
     fun delete(context: Context, accountId: String, attachment: SavedMediaAttachment) {
         File(accountDir(context, accountId), attachment.fileName).delete()
+        File(File(context.cacheDir, "saved-media-share"), attachment.fileName).delete()
     }
 
     fun clearAccount(context: Context, accountId: String) {
         accountDir(context, accountId).deleteRecursively()
+        File(context.cacheDir, "saved-media-share").deleteRecursively()
     }
 }
