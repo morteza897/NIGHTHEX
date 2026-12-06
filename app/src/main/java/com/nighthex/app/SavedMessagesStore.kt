@@ -43,16 +43,16 @@ object SavedMessagesStore {
         keyForAlias(KEY_ALIAS_PREFIX + accountStorageSuffix(accountId))
 
     /** Migrates the old encrypted single-account store to the first signed-in account. */
-    private fun migrateLegacyData(context: Context, accountId: String) {
+    private fun migrateLegacyData(context: Context, accountId: String): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val suffix = accountStorageSuffix(accountId)
         val targetKey = ENTRY_PREFIX + suffix
-        if (prefs.contains(targetKey)) return
-        if (prefs.all.keys.any { it.startsWith(ENTRY_PREFIX) && it != LEGACY_ENTRY }) return
+        if (prefs.contains(targetKey)) return true
+        if (prefs.all.keys.any { it.startsWith(ENTRY_PREFIX) && it != LEGACY_ENTRY }) return true
 
         val legacyText = prefs.getString(LEGACY_ENTRY, null)
-        if (legacyText != null) {
-            try {
+        if (legacyText == null) return true
+        return try {
                 val packed = Base64.decode(legacyText, Base64.NO_WRAP)
                 require(packed.size > 12)
                 val decryptor = Cipher.getInstance("AES/GCM/NoPadding")
@@ -76,21 +76,17 @@ object SavedMessagesStore {
                             .deleteEntry(LEGACY_KEY_ALIAS)
                     }
                 }
+                committed
             } catch (_: Exception) {
                 // Preserve old ciphertext and key if authenticated migration fails.
+                false
             }
         }
-    }
 
-    fun load(context: Context, accountId: String): List<String> {
-        if (accountId.isBlank()) return emptyList()
-        migrateLegacyData(context, accountId)
-        val suffix = accountStorageSuffix(accountId)
-        val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(ENTRY_PREFIX + suffix, null) ?: return emptyList()
-        return try {
+    private fun decryptMessages(packedText: String, accountId: String): List<String>? =
+        try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
-            if (packed.size <= 12) return emptyList()
+            if (packed.size <= 12) return null
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.DECRYPT_MODE,
@@ -103,23 +99,32 @@ object SavedMessagesStore {
                 for (i in 0 until array.length()) add(array.getString(i))
             }
         } catch (_: Exception) {
-            emptyList()
+            null
         }
+
+    fun load(context: Context, accountId: String): List<String> {
+        if (accountId.isBlank() || !migrateLegacyData(context, accountId)) return emptyList()
+        val suffix = accountStorageSuffix(accountId)
+        val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(ENTRY_PREFIX + suffix, null) ?: return emptyList()
+        return decryptMessages(packedText, accountId) ?: emptyList()
     }
 
     fun save(context: Context, accountId: String, messages: List<String>): Boolean {
         if (accountId.isBlank()) return false
-        migrateLegacyData(context, accountId)
+        if (!migrateLegacyData(context, accountId)) return false
+        val suffix = accountStorageSuffix(accountId)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val existing = prefs.getString(ENTRY_PREFIX + suffix, null)
+        if (existing != null && decryptMessages(existing, accountId) == null) return false
         return try {
-            val suffix = accountStorageSuffix(accountId)
             val array = JSONArray()
             messages.forEach { array.put(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key(accountId))
             val packed = cipher.iv + cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
             val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(ENTRY_PREFIX + suffix, encoded).commit()
+            prefs.edit().putString(ENTRY_PREFIX + suffix, encoded).commit()
         } catch (_: Exception) {
             // Never fall back to storing private notes as plaintext.
             false
