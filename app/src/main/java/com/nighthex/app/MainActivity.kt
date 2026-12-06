@@ -460,6 +460,7 @@ private fun MessagingShell(
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
                     palette = palette,
+                    accountId = userId,
                     messages = savedMessages,
                     onMessagesChanged = { SavedMessagesStore.save(context, userId, it) }
                 )
@@ -1066,11 +1067,26 @@ private fun formatInboxTimestamp(value: String?): String {
 private fun SavedMessagesScreen(
     fa: Boolean,
     palette: NightTheme,
+    accountId: String,
     messages: MutableList<String>,
     onMessagesChanged: (List<String>) -> Unit
 ) {
+    val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+    var mediaStatus by remember { mutableStateOf("") }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val attachment = SavedMediaStore.import(context, accountId, uri)
+                messages.add(SavedMediaStore.encode(attachment))
+                onMessagesChanged(messages.toList())
+                mediaStatus = if (fa) "فایل به‌صورت خصوصی روی گوشی ذخیره شد." else "Attachment saved privately on this device."
+            }.onFailure {
+                mediaStatus = if (fa) "ذخیره فایل انجام نشد؛ فضای خالی و دسترسی فایل را بررسی کن." else "Could not save attachment. Check device storage and file access."
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenTitle(
             if (fa) "پیام‌های ذخیره‌شده" else "Saved Messages",
@@ -1078,129 +1094,85 @@ private fun SavedMessagesScreen(
             palette
         )
         Text(
-            if (fa) "یادداشت‌ها فقط برای همین حساب و همین دستگاه‌اند و طبق زمان‌بندی NIGHTHEX در نیمه‌شب تهران پاک می‌شوند."
-            else "Notes are isolated to this account and device, and are cleared at Tehran midnight by NIGHTHEX schedule.",
-            color = palette.muted,
-            fontSize = 10.sp,
-            lineHeight = 16.sp,
+            if (fa) "یادداشت‌ها و پیوست‌ها در حافظه خصوصی برنامه می‌مانند و با پاک‌سازی نیمه‌شب حذف نمی‌شوند. با حذف برنامه یا پاک‌کردن داده‌های آن، ممکن است از بین بروند."
+            else "Notes and attachments stay in private app storage and are not part of midnight cleanup. Uninstalling the app or clearing its data can erase them.",
+            color = palette.muted, fontSize = 10.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(bottom = 10.dp)
         )
         if (messages.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (fa) "${messages.size} یادداشت" else "${messages.size} saved",
-                    color = palette.muted,
-                    fontSize = 11.sp
-                )
-                TextButton(onClick = { confirmClear = true }) {
-                    Text(if (fa) "پاک‌کردن همه" else "Clear all", color = palette.accent, fontSize = 11.sp)
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (fa) "${messages.size} مورد ذخیره‌شده" else "${messages.size} saved items", color = palette.muted, fontSize = 11.sp)
+                TextButton(onClick = { confirmClear = true }) { Text(if (fa) "پاک‌کردن همه" else "Clear all", color = palette.accent, fontSize = 11.sp) }
             }
         }
         if (messages.isEmpty()) {
-            Text(
-                if (fa) "هنوز چیزی ذخیره نکرده‌ای. می‌توانی یادداشت یا متن مهمت را اینجا نگه داری."
-                else "Nothing saved yet. Keep a note or important text here.",
-                color = palette.muted,
-                fontSize = 12.sp,
-                lineHeight = 21.sp,
-                modifier = Modifier.padding(8.dp)
-            )
+            Text(if (fa) "هنوز چیزی ذخیره نکرده‌ای. می‌توانی یادداشت، عکس، فیلم یا فایل صوتی اضافه کنی." else "Nothing saved yet. Add a note, photo, video, or audio file.", color = palette.muted, fontSize = 12.sp, lineHeight = 21.sp, modifier = Modifier.padding(8.dp))
         }
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            reverseLayout = false,
-            contentPadding = PaddingValues(bottom = 10.dp)
-        ) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 10.dp)) {
             items(messages.size) { index ->
                 val message = messages[index]
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .background(palette.surface, RoundedCornerShape(12.dp))
-                        .padding(start = 14.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        message,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        modifier = Modifier.weight(1f).padding(vertical = 6.dp)
-                    )
+                val attachment = SavedMediaStore.decode(message)
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(palette.surface, RoundedCornerShape(12.dp)).padding(start = 14.dp, top = 8.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (attachment != null) {
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(when (attachment.kind) {
+                                "image" -> if (fa) "عکس" else "Photo"
+                                "video" -> if (fa) "ویدیو" else "Video"
+                                "audio" -> if (fa) "فایل صوتی" else "Audio"
+                                else -> if (fa) "فایل" else "File"
+                            }, color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(attachment.displayName, color = Color.White, fontSize = 12.sp, maxLines = 2)
+                            TextButton(onClick = {
+                                if (!SavedMediaStore.open(context, accountId, attachment)) mediaStatus = if (fa) "برنامه‌ای برای بازکردن این نوع فایل پیدا نشد." else "No app can open this file type."
+                            }) { Text(if (fa) "بازکردن / پخش" else "Open / Play", color = palette.accent) }
+                        }
+                    } else {
+                        Text(message, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                    }
                     IconButton(onClick = {
+                        attachment?.let { SavedMediaStore.delete(context, accountId, it) }
                         messages.removeAt(index)
                         onMessagesChanged(messages.toList())
                     }) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = if (fa) "حذف یادداشت" else "Delete note",
-                            tint = palette.muted
-                        )
+                        Icon(Icons.Filled.Delete, contentDescription = if (fa) "حذف مورد" else "Delete item", tint = palette.muted)
                     }
                 }
             }
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it.take(4000) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") },
-            minLines = 2,
-            maxLines = 4
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "${draft.length}/4000",
-                color = palette.muted,
-                fontSize = 10.sp
-            )
-            Spacer(Modifier.width(10.dp))
-            Button(
-                onClick = {
+        if (mediaStatus.isNotBlank()) Text(mediaStatus, color = palette.muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 4.dp))
+        OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (fa) "پیام یا یادداشت..." else "Message or note...") }, minLines = 2, maxLines = 4)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*", "application/*")) }) { Text(if (fa) "پیوست رسانه" else "Attach media") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${draft.length}/4000", color = palette.muted, fontSize = 10.sp)
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = {
                     if (draft.isNotBlank()) {
                         messages.add(draft.trim())
                         onMessagesChanged(messages.toList())
                         draft = ""
                     }
-                },
-                enabled = draft.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
-            ) { Text(if (fa) "ذخیره" else "Save") }
+                }, enabled = draft.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) { Text(if (fa) "ذخیره" else "Save") }
+            }
         }
     }
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(if (fa) "پاک‌کردن همه یادداشت‌ها؟" else "Clear all saved notes?") },
+            title = { Text(if (fa) "پاک‌کردن همه یادداشت‌ها؟" else "Clear all saved items?") },
             text = { Text(if (fa) "این کار برگشت‌پذیر نیست." else "This action cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    messages.clear()
-                    onMessagesChanged(emptyList())
-                    confirmClear = false
-                }) { Text(if (fa) "پاک‌کردن" else "Clear", color = palette.accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(if (fa) "انصراف" else "Cancel", color = palette.muted)
-                }
-            },
-            containerColor = palette.surface,
-            titleContentColor = Color.White,
-            textContentColor = palette.muted
+            confirmButton = { TextButton(onClick = {
+                messages.clear()
+                SavedMediaStore.clearAccount(context, accountId)
+                onMessagesChanged(emptyList())
+                confirmClear = false
+            }) { Text(if (fa) "پاک‌کردن" else "Clear", color = palette.accent) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(if (fa) "انصراف" else "Cancel", color = palette.muted) } },
+            containerColor = palette.surface, titleContentColor = Color.White, textContentColor = palette.muted
         )
     }
 }
 
-@Composable
 private fun ConversationScreen(
     entry: InboxEntry,
     fa: Boolean,
