@@ -1587,8 +1587,12 @@ private fun SettingsScreen(
     var channelExpanded by remember { mutableStateOf(false) }
     var inviteExpanded by remember { mutableStateOf(false) }
     var channelName by remember { mutableStateOf("") }
+    var channelDescription by remember { mutableStateOf("") }
     var inviteAddress by remember { mutableStateOf("") }
     var draftStatus by remember { mutableStateOf("") }
+    var channelSaving by remember { mutableStateOf(false) }
+    var inviteSaving by remember { mutableStateOf(false) }
+    var privacyExpanded by remember { mutableStateOf(false) }
     var cloudExpanded by remember { mutableStateOf(false) }
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
@@ -1886,6 +1890,110 @@ private fun SettingsScreen(
         }
 
         SettingsRow(
+            if (fa) "کانال جدید" else "New channel",
+            if (fa) "ساخت کانال خصوصی و دعوت اعضا" else "Create a private channel and invite members",
+            "＋", palette
+        ) { channelExpanded = !channelExpanded }
+        if (channelExpanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
+                    .background(palette.surface, RoundedCornerShape(13.dp)).padding(13.dp)
+            ) {
+                Text(
+                    if (fa) "ساخت کانال خصوصی" else "Create a private channel",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = channelName,
+                    onValueChange = { channelName = it.take(48) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(if (fa) "نام کانال (۲ تا ۴۸ نویسه)" else "Channel name (2–48 characters)") },
+                    enabled = !channelSaving
+                )
+                Spacer(Modifier.height(7.dp))
+                OutlinedTextField(
+                    value = channelDescription,
+                    onValueChange = { channelDescription = it.take(240) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (fa) "توضیحات (اختیاری)" else "Description (optional)") },
+                    maxLines = 3,
+                    enabled = !channelSaving
+                )
+                Spacer(Modifier.height(9.dp))
+                Button(
+                    onClick = {
+                        scope.launch {
+                            channelSaving = true
+                            draftStatus = ""
+                            val created = withContext(Dispatchers.IO) {
+                                MessagingRepository.createChannel(
+                                    accessToken, userId, channelName, channelDescription, true
+                                )
+                            }
+                            if (created.value != null) {
+                                createdChannelId = created.value
+                                draftStatus = if (fa) "کانال خصوصی ساخته شد. حالا می‌توانی اعضا را دعوت کنی."
+                                    else "Private channel created. You can now invite members."
+                                channelName = ""
+                                channelDescription = ""
+                            } else {
+                                draftStatus = created.error ?: if (fa) "ساخت کانال ناموفق بود." else "Could not create channel."
+                            }
+                            channelSaving = false
+                        }
+                    },
+                    enabled = !channelSaving && channelName.trim().length in 2..48,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) { Text(if (channelSaving) "…" else if (fa) "ساخت کانال" else "Create channel") }
+
+                if (createdChannelId.isNotBlank()) {
+                    Divider(color = palette.border.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
+                        if (fa) "دعوت عضو با شناسه کاربری" else "Invite by username",
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = inviteAddress,
+                        onValueChange = {
+                            inviteAddress = it.filter { ch ->
+                                ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
+                            }.take(24).lowercase()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (fa) "شناسه کاربری عضو" else "Member username") },
+                        enabled = !inviteSaving
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                inviteSaving = true
+                                val invited = withContext(Dispatchers.IO) {
+                                    MessagingRepository.inviteToChannel(accessToken, createdChannelId, inviteAddress)
+                                }
+                                draftStatus = if (invited.isSuccess) {
+                                    inviteAddress = ""
+                                    if (fa) "دعوت‌نامه برای عضو ثبت شد." else "Member invitation was created."
+                                } else invited.error ?: if (fa) "دعوت عضو ناموفق بود." else "Could not invite member."
+                                inviteSaving = false
+                            }
+                        },
+                        enabled = !inviteSaving && inviteAddress.length in 3..24,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    ) { Text(if (inviteSaving) "…" else if (fa) "دعوت عضو" else "Invite member") }
+                }
+                if (draftStatus.isNotBlank()) {
+                    Spacer(Modifier.height(7.dp))
+                    Text(draftStatus, color = palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+
+        SettingsRow(
             if (fa) "قفل برنامه" else "App lock",
             if (appLockEnabled) {
                 if (fa) "فعال — اثر انگشت یا قفل صفحه" else "On — biometrics or device lock"
@@ -2168,9 +2276,45 @@ private fun SettingsScreen(
         ) { onLanguageChange(if (fa) "en" else "fa") }
         SettingsRow(
             if (fa) "حریم خصوصی" else "Privacy",
-            if (fa) "تنظیمات امنیت و حریم خصوصی" else "Security and privacy",
+            if (fa) "دسترسی‌ها و نحوه نگهداری داده‌ها" else "Access and data handling",
             "◇", palette
-        ) { }
+        ) { privacyExpanded = !privacyExpanded }
+        if (privacyExpanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)
+                    .background(palette.surface, RoundedCornerShape(13.dp)).padding(13.dp)
+            ) {
+                Text(
+                    if (fa) "اطلاعات حریم خصوصی NIGHTHEX" else "NIGHTHEX privacy information",
+                    color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(9.dp))
+                val privacyItems = if (fa) listOf(
+                    "پروفایل: اطلاعات نمایشی حساب برای کاربران فعال قابل مشاهده است.",
+                    "نشست‌ها: حداکثر دو دستگاه برای هر حساب ثبت می‌شود؛ از بخش دستگاه‌های متصل می‌توان دسترسی دستگاه دیگر را لغو کرد.",
+                    "قفل برنامه: قفل محلی با سازوکار امنیتی خود گوشی کار می‌کند و جایگزین رمز حساب نیست.",
+                    "اعلان‌ها: اعلان عمومی ارسال می‌شود و متن پیام در اعلان قرار نمی‌گیرد.",
+                    "پاک‌سازی: پیام‌های روزانه طبق زمان‌بندی نیمه‌شب تهران پاک می‌شوند؛ این زمان‌بندی به معنی حذف فوری فایل‌های فضای ابری نیست.",
+                    "تصویر صفحه: برنامه عمداً اسکرین‌شات پیام‌ها را مسدود نمی‌کند.",
+                    "حذف حساب: گزینه حذف کامل حساب و همه داده‌ها هنوز در برنامه ارائه نشده است."
+                ) else listOf(
+                    "Profile: account display information is visible to active users.",
+                    "Sessions: up to two devices are registered per account; revoke another device from Trusted devices.",
+                    "App lock: the local lock uses the device's security mechanism and does not replace your account password.",
+                    "Notifications: generic alerts are sent without message text.",
+                    "Cleanup: daily messages are purged according to Tehran midnight scheduling; this does not mean cloud files are immediately deleted.",
+                    "Screenshots: the app intentionally does not block screenshots of messages.",
+                    "Account deletion: full account and data deletion is not yet available in the app."
+                )
+                privacyItems.forEach { item ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                        Text("•", color = palette.accent, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(item, color = palette.muted, fontSize = 10.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+        }
         Button(
             onClick = onSignOut,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
