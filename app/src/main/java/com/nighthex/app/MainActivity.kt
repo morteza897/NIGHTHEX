@@ -138,8 +138,15 @@ class MainActivity : FragmentActivity() {
                 if (authState.authenticated && !authState.accessBlocked && !token.isNullOrBlank()) {
                     while (true) {
                         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            withContext(Dispatchers.IO) {
+                            val heartbeat = withContext(Dispatchers.IO) {
                                 MessagingRepository.touchCurrentDevice(token, deviceId)
+                            }
+                            // A successful RPC returning false means this device session was
+                            // revoked or removed. Network errors are transient and do not sign out.
+                            if (heartbeat.isSuccess && heartbeat.value == false) {
+                                SessionStore.clear(this@MainActivity)
+                                authViewModel.onDeviceSessionRevoked()
+                                break
                             }
                         }
                         delay(60_000L)
