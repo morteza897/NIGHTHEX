@@ -35,11 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -387,7 +383,7 @@ private fun MessagingShell(
                     contentColor = palette.accent
                 ) {
                     val items = if (fa) listOf(
-                        Triple("پیام‌ها", 0, Icons.Filled.ChatBubbleOutline),
+                        Triple("پیام‌ها", 0, Icons.Filled.Email),
                         Triple("تنظیمات", 1, Icons.Filled.Settings)
                     ) else listOf(
                         Triple("Chats", 0, Icons.Filled.ChatBubbleOutline),
@@ -1498,9 +1494,12 @@ private fun SettingsScreen(
                             Text("@${member.username}", color = palette.muted, fontSize = 10.sp)
                             Spacer(Modifier.height(5.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Circle, contentDescription = null,
-                                    tint = if (member.isOnline) Color(0xFF35D07F) else palette.muted,
-                                    modifier = Modifier.size(8.dp))
+                                Box(
+                                    Modifier.size(8.dp).background(
+                                        if (member.isOnline) Color(0xFF35D07F) else palette.muted,
+                                        RoundedCornerShape(50)
+                                    )
+                                )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     if (member.isOnline) { if (fa) "آنلاین" else "Online" }
@@ -1899,10 +1898,12 @@ private fun SettingsRow(
             Text(subtitle, color = palette.muted, fontSize = 10.sp)
         }
         Icon(
-            imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
+            imageVector = Icons.Filled.ArrowBack,
             contentDescription = null,
             tint = palette.muted,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(20.dp).graphicsLayer {
+                rotationY = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0f else 180f
+            }
         )
     }
 }
