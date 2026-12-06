@@ -442,7 +442,7 @@ private fun MessagingShell(
                     )
                 }
                 Text(
-                    "NIGHTHEX",
+                    "NIGHTX",
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Black,
@@ -738,11 +738,6 @@ private fun InboxScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(
-            if (fa) "پیام‌ها" else "Messages",
-            if (fa) "اتاق مشترک و پیام‌های شخصی تو" else "Shared room and your personal notes",
-            palette
-        )
         InboxRow(
             title = "NIGHTHEX",
             subtitle = if (fa) "کانال اصلی اعضای برنامه" else "Main channel for members",
@@ -782,8 +777,8 @@ private fun InboxScreen(
             } else if (otherItems.isEmpty()) {
                 item {
                     Text(
-                        if (fa) "فعلاً فقط اتاق مشترک NIGHTHEX برای اعضا فعال است."
-                        else "Only the shared NIGHTHEX room is available right now.",
+                        if (fa) "فعلاً فقط کانال اصلی NIGHTHEX فعال است؛ پیام‌های ذخیره‌شده همیشه خصوصی می‌مانند."
+                        else "Only the main NIGHTHEX channel is active right now; Saved Messages stays private.",
                         color = palette.muted,
                         fontSize = 11.sp,
                         lineHeight = 19.sp,
