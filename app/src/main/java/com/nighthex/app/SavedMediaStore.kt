@@ -9,10 +9,9 @@ import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
-import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -92,31 +91,38 @@ object SavedMediaStore {
         }.getOrDefault(-1L)
         require(size <= MAX_ATTACHMENT_BYTES) { "Attachment exceeds the 250 MB limit" }
 
-        val destination = File(accountDir(context, accountId), safeName)
+        val directory = accountDir(context, accountId)
+        val destination = File(directory, safeName)
+        val temporaryFile = File(directory, "$safeName.partial")
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(Cipher.ENCRYPT_MODE, key(context, accountId))
             }
-            destination.outputStream().use { fileOutput ->
+            FileOutputStream(temporaryFile).use { fileOutput ->
                 fileOutput.write(cipher.iv)
-                CipherOutputStream(fileOutput, cipher).use { encryptedOutput ->
-                    resolver.openInputStream(uri).use { input ->
-                        requireNotNull(input) { "Cannot read selected file" }
-                        val buffer = ByteArray(16 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= MAX_ATTACHMENT_BYTES) {
-                                "Attachment exceeds the 250 MB limit"
-                            }
-                            encryptedOutput.write(buffer, 0, count)
+                resolver.openInputStream(uri).use { input ->
+                    requireNotNull(input) { "Cannot read selected file" }
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_ATTACHMENT_BYTES) {
+                            "Attachment exceeds the 250 MB limit"
                         }
+                        val encryptedChunk = cipher.update(buffer, 0, count)
+                        if (encryptedChunk != null) fileOutput.write(encryptedChunk)
                     }
                 }
+                fileOutput.write(cipher.doFinal())
+                fileOutput.fd.sync()
+            }
+            check(temporaryFile.renameTo(destination)) {
+                "Could not finalize encrypted attachment"
             }
         } catch (error: Exception) {
+            temporaryFile.delete()
             destination.delete()
             throw error
         }
