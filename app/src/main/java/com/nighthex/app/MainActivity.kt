@@ -1301,6 +1301,18 @@ private fun SettingsScreen(
     var devicesLoading by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf("") }
     var revokeTarget by remember { mutableStateOf<DeviceSession?>(null) }
+    LaunchedEffect(managementExpanded, accessToken) {
+        if (managementExpanded) {
+            while (true) {
+                delay(60_000L)
+                adminMembersLoading = true
+                val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                adminMembers = result.value.orEmpty()
+                moderationStatus = result.error.orEmpty()
+                adminMembersLoading = false
+            }
+        }
+    }
     LaunchedEffect(accessToken, userId) {
         profileLoading = true
         val profile = withContext(Dispatchers.IO) {
