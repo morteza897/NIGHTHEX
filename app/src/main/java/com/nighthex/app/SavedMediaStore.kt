@@ -234,4 +234,8 @@ object SavedMediaStore {
             SavedMessagesStore.accountStorageSuffix(accountId)
         ).deleteRecursively()
     }
+
+    fun clearTemporaryShares(context: Context) {
+        File(context.cacheDir, "saved-media-share").deleteRecursively()
+    }
 }
