@@ -25,4 +25,15 @@ class UserProfileValidationTest {
     fun rejectsUsernameLongerThanTwentyFourCharacters() {
         assertNull(UserProfileRepository.normalizeUsername("a".repeat(25)))
     }
+
+    @Test
+    fun trimsBioAndAllowsUpToOneHundredSixtyCharacters() {
+        assertEquals("hello", UserProfileRepository.normalizeBio("  hello  "))
+        assertEquals("a".repeat(160), UserProfileRepository.normalizeBio("a".repeat(160)))
+    }
+
+    @Test
+    fun rejectsBioLongerThanOneHundredSixtyCharacters() {
+        assertNull(UserProfileRepository.normalizeBio("a".repeat(161)))
+    }
 }
