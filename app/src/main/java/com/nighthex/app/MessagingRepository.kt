@@ -15,6 +15,13 @@ data class InboxItem(
     val isPrivate: Boolean
 )
 
+data class MemberDirectoryItem(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val joinedAt: String
+)
+
 data class ChatMessage(
     val id: String,
     val senderId: String,
@@ -206,6 +213,57 @@ object MessagingRepository {
                         isRemovedFromChannel = row.optBoolean("is_removed_from_channel"),
                         isOnline = presenceRow?.optBoolean("is_online") == true,
                         lastSeenAt = presenceRow?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
+                    ))
+                }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Member directory response could not be read.")
+        }
+    }
+
+    fun loadChannelMembers(token: String): RepositoryResult<List<MemberDirectoryItem>> {
+        val channel = mainChannelId(token)
+        val channelId = channel.value ?: return RepositoryResult(error = channel.error)
+        val memberships = request(
+            "channel_members?channel_id=eq.${encoded(channelId)}&select=user_id,joined_at&order=joined_at.asc",
+            token
+        )
+        val membershipRaw = memberships.value
+            ?: return RepositoryResult(error = memberships.error)
+        return try {
+            val membershipRows = JSONArray(membershipRaw)
+            if (membershipRows.length() == 0) return RepositoryResult(value = emptyList())
+            val userIds = buildList {
+                for (i in 0 until membershipRows.length()) {
+                    val id = membershipRows.getJSONObject(i).optString("user_id")
+                    if (id.isNotBlank()) add(id)
+                }
+            }.distinct()
+            if (userIds.isEmpty()) return RepositoryResult(value = emptyList())
+            val idFilter = userIds.joinToString(",")
+            val profiles = request(
+                "user_profiles?id=in.(${encoded(idFilter)})&select=id,username,display_name",
+                token
+            )
+            val profileRaw = profiles.value
+                ?: return RepositoryResult(error = profiles.error)
+            val profileRows = JSONArray(profileRaw)
+            val profileById = buildMap {
+                for (i in 0 until profileRows.length()) {
+                    val row = profileRows.getJSONObject(i)
+                    put(row.optString("id"), row)
+                }
+            }
+            RepositoryResult(value = buildList {
+                for (i in 0 until membershipRows.length()) {
+                    val membership = membershipRows.getJSONObject(i)
+                    val userId = membership.optString("user_id")
+                    val profile = profileById[userId] ?: continue
+                    add(MemberDirectoryItem(
+                        userId = userId,
+                        username = profile.optString("username"),
+                        displayName = profile.optString("display_name"),
+                        joinedAt = membership.optString("joined_at")
                     ))
                 }
             })
