@@ -32,6 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -372,7 +377,7 @@ private fun MessagingShell(
                         NavigationBarItem(
                             selected = selectedTab == item.third,
                             onClick = { selectedTab = item.third },
-                            icon = { Text(item.first, fontSize = 22.sp) },
+                            icon = { Icon(imageVector = if (item.third == 0) Icons.Filled.Email else Icons.Filled.Settings, contentDescription = item.second, modifier = Modifier.size(22.dp)) },
                             label = { Text(item.second, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = palette.accent,
@@ -739,7 +744,12 @@ private fun InboxRow(
             modifier = Modifier.size(44.dp).background(palette.card, RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(symbol, color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            when (symbol) {
+                "☆" -> Icon(Icons.Filled.Star, contentDescription = title, tint = palette.accent, modifier = Modifier.size(21.dp))
+                "●" -> Icon(Icons.Filled.Person, contentDescription = title, tint = palette.accent, modifier = Modifier.size(21.dp))
+                "▤" -> Icon(Icons.Filled.Email, contentDescription = title, tint = palette.accent, modifier = Modifier.size(21.dp))
+                else -> Text(symbol, color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
