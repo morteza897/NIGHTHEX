@@ -243,5 +243,11 @@ object SavedMediaStore {
 
     fun clearTemporaryShares(context: Context) {
         File(context.cacheDir, "saved-media-share").deleteRecursively()
+        val mediaRoot = File(context.filesDir, "saved-media")
+        mediaRoot.listFiles()?.filter { it.isDirectory }?.forEach { accountDirectory ->
+            accountDirectory.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".partial") }
+                ?.forEach { it.delete() }
+        }
     }
 }
