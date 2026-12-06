@@ -397,7 +397,7 @@ private fun MessagingShell(
             ) {
                 if (openedEntry != null || showSavedMessages) {
                     Text(
-                        "‹",
+                        if (fa) "›" else "‹",
                         modifier = Modifier.clickable {
                             openedEntry = null
                             showSavedMessages = false
@@ -1832,6 +1832,6 @@ private fun SettingsRow(
             Spacer(Modifier.height(4.dp))
             Text(subtitle, color = palette.muted, fontSize = 10.sp)
         }
-        Text("‹", color = palette.muted, fontSize = 20.sp)
+        Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "‹" else "›", color = palette.muted, fontSize = 20.sp)
     }
 }
