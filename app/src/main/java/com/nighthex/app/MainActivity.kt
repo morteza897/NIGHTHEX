@@ -99,8 +99,10 @@ class MainActivity : FragmentActivity() {
         SavedMediaStore.clearTemporaryShares(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
-        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", false))
         var appLockPasswordHash by mutableStateOf(prefs.getString("app_lock_password_hash", "").orEmpty())
+        var appLockEnabled by mutableStateOf(
+            prefs.getBoolean("app_lock_enabled", false) && appLockPasswordHash.isNotBlank()
+        )
         var appLocked by mutableStateOf(appLockEnabled)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         val deviceId = androidId?.takeIf { it.isNotBlank() }?.let {
