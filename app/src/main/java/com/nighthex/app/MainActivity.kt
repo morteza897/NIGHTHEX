@@ -336,7 +336,6 @@ fun NighthexApp(
             } else if (appLocked) {
                 AppLockScreen(fa = fa, palette = palette, passwordHash = appLockPasswordHash, onUnlocked = onAppUnlocked)
             } else {
-                key(contentRefreshVersion) {
                 MessagingShell(
                     fa = fa,
                     palette = palette,
@@ -350,9 +349,9 @@ fun NighthexApp(
                     accessToken = accessToken,
                     userId = userId,
                     isAdmin = isAdmin,
-                    deviceId = deviceId
+                    deviceId = deviceId,
+                    refreshSignal = contentRefreshVersion
                 )
-                }
             }
             }
         }
@@ -383,7 +382,8 @@ private fun MessagingShell(
     accessToken: String,
     userId: String,
     isAdmin: Boolean,
-    deviceId: String
+    deviceId: String,
+    refreshSignal: Int
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -515,6 +515,7 @@ private fun MessagingShell(
             }
             HorizontalDivider(color = palette.border)
             if (!showSavedMessages) NightlyCleanupBanner(fa = fa, palette = palette)
+            key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
@@ -570,6 +571,7 @@ private fun MessagingShell(
                     isAdmin = isAdmin,
                     deviceId = deviceId
                 )
+            }
             }
             }
         }
