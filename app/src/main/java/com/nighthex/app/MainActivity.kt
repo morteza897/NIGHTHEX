@@ -1430,6 +1430,8 @@ private fun ConversationScreen(
     var attachmentBusy by remember { mutableStateOf(false) }
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
+    var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
+    val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
     var channelDetailsLoading by remember { mutableStateOf(false) }
     var channelDetailsError by remember { mutableStateOf("") }
@@ -1467,6 +1469,14 @@ private fun ConversationScreen(
         } else {
             messagesLoading = false
             status = if (fa) "نشست ورود معتبر نیست." else "The sign-in session is unavailable."
+        }
+    }
+    LaunchedEffect(accessToken, senderIdsKey) {
+        if (accessToken.isNotBlank() && senderIdsKey.isNotBlank()) {
+            val result = withContext(Dispatchers.IO) {
+                MessagingRepository.loadMessageSenderProfiles(accessToken, senderIdsKey.split(","))
+            }
+            result.value?.let { senderProfiles = it }
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -1581,12 +1591,35 @@ private fun ConversationScreen(
                 }
             }
             items(rows, key = { it.id }) { message ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .background(palette.surface, RoundedCornerShape(12.dp))
-                    .clickable(enabled = message.senderId == userId || (isAdmin && entry.type == "main")) {
-                        selectedMessage = message
-                        editDraft = message.body
-                    }.padding(13.dp)) {
+                val isOwnMessage = message.senderId == userId
+                val senderProfile = senderProfiles[message.senderId]
+                val senderLabel = senderProfile?.displayName?.takeIf { it.isNotBlank() }
+                    ?: senderProfile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                    ?: if (fa) "کاربر" else "Member"
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
+                ) {
+                Column(
+                    Modifier.fillMaxWidth(0.88f)
+                        .background(
+                            if (isOwnMessage) Color(0xFF123B66) else palette.surface,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable(enabled = isOwnMessage || (isAdmin && entry.type == "main")) {
+                            selectedMessage = message
+                            editDraft = message.body
+                        }.padding(13.dp)
+                ) {
+                    if (!isOwnMessage) {
+                        Text(
+                            senderLabel,
+                            color = palette.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
+                    }
                     if (message.body.isNotBlank()) Text(message.body, color = Color.White, fontSize = 13.sp)
                     val attachmentPath = message.attachmentPath
                     if (!attachmentPath.isNullOrBlank()) {
@@ -1620,6 +1653,7 @@ private fun ConversationScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
