@@ -14,6 +14,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
@@ -61,6 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.UUID
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import android.util.Base64
 
 private data class NightTheme(
     val background: Color,
@@ -94,11 +99,8 @@ class MainActivity : FragmentActivity() {
         SavedMediaStore.clearTemporaryShares(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val prefs = getSharedPreferences("nighthex", MODE_PRIVATE)
-        val secureUnlockAvailable = BiometricManager.from(this).canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        ) == BiometricManager.BIOMETRIC_SUCCESS
-        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", secureUnlockAvailable))
+        var appLockEnabled by mutableStateOf(prefs.getBoolean("app_lock_enabled", false))
+        var appLockPasswordHash by mutableStateOf(prefs.getString("app_lock_password_hash", "").orEmpty())
         var appLocked by mutableStateOf(appLockEnabled)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         val deviceId = androidId?.takeIf { it.isNotBlank() }?.let {
@@ -182,11 +184,16 @@ class MainActivity : FragmentActivity() {
                 },
                 selectedTheme = selectedTheme,
                 appLockEnabled = appLockEnabled,
+                appLockPasswordHash = appLockPasswordHash,
                 appLocked = appLocked && authState.authenticated,
                 onAppLockChange = { enabled ->
                     appLockEnabled = enabled
                     prefs.edit().putBoolean("app_lock_enabled", enabled).apply()
                     appLocked = enabled
+                },
+                onAppLockPasswordSet = { hash ->
+                    appLockPasswordHash = hash
+                    prefs.edit().putString("app_lock_password_hash", hash).apply()
                 },
                 onAppUnlocked = { appLocked = false },
                 onAppRelock = { appLocked = true },
@@ -220,8 +227,10 @@ fun NighthexApp(
     onLanguageChange: (String) -> Unit,
     selectedTheme: String,
     appLockEnabled: Boolean,
+    appLockPasswordHash: String,
     appLocked: Boolean,
     onAppLockChange: (Boolean) -> Unit,
+    onAppLockPasswordSet: (String) -> Unit,
     onAppUnlocked: () -> Unit,
     onAppRelock: () -> Unit,
     onThemeChange: (String) -> Unit,
@@ -287,7 +296,7 @@ fun NighthexApp(
                     language = language
                 )
             } else if (appLocked) {
-                AppLockScreen(fa = fa, palette = palette, onUnlocked = onAppUnlocked)
+                AppLockScreen(fa = fa, palette = palette, passwordHash = appLockPasswordHash, onUnlocked = onAppUnlocked)
             } else {
                 MessagingShell(
                     fa = fa,
@@ -295,6 +304,7 @@ fun NighthexApp(
                     selectedTheme = selectedTheme,
                     appLockEnabled = appLockEnabled,
                     onAppLockChange = onAppLockChange,
+                    onAppLockPasswordSet = onAppLockPasswordSet,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
@@ -325,6 +335,7 @@ private fun MessagingShell(
     selectedTheme: String,
     appLockEnabled: Boolean,
     onAppLockChange: (Boolean) -> Unit,
+    onAppLockPasswordSet: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -376,6 +387,13 @@ private fun MessagingShell(
     var selectedTab by remember { mutableIntStateOf(0) }
     var openedEntry by remember { mutableStateOf<InboxEntry?>(null) }
     var showSavedMessages by remember { mutableStateOf(false) }
+    BackHandler(enabled = openedEntry != null || showSavedMessages || selectedTab != 0) {
+        when {
+            openedEntry != null -> openedEntry = null
+            showSavedMessages -> showSavedMessages = false
+            selectedTab != 0 -> selectedTab = 0
+        }
+    }
     val savedMessages = remember(userId) {
         mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context, userId)) }
     }
@@ -502,6 +520,7 @@ private fun MessagingShell(
                     selectedTheme = selectedTheme,
                     appLockEnabled = appLockEnabled,
                     onAppLockChange = onAppLockChange,
+                    onAppLockPasswordSet = onAppLockPasswordSet,
                     onThemeChange = onThemeChange,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut,
@@ -578,53 +597,11 @@ private fun NightlyCleanupBanner(
 private fun AppLockScreen(
     fa: Boolean,
     palette: NightTheme,
+    passwordHash: String,
     onUnlocked: () -> Unit
 ) {
-    val activity = LocalContext.current as? FragmentActivity
-    var status by remember { mutableStateOf("") }
-    var promptStarted by remember { mutableStateOf(false) }
-    val authenticate = remember(activity, onUnlocked) {
-        {
-            if (activity == null) {
-                status = if (fa) "امکان بازکردن قفل در این دستگاه وجود ندارد." else "Unlock is unavailable on this device."
-            } else {
-                val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                val availability = BiometricManager.from(activity).canAuthenticate(authenticators)
-                if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
-                    status = if (fa) "قفل صفحه یا اثر انگشت گوشی در دسترس نیست." else "Device authentication is unavailable."
-                } else {
-                    val prompt = BiometricPrompt(
-                        activity,
-                        ContextCompat.getMainExecutor(activity),
-                        object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                onUnlocked()
-                            }
-                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                status = errString.toString()
-                            }
-                            override fun onAuthenticationFailed() {
-                                status = if (fa) "تأیید انجام نشد؛ دوباره تلاش کن." else "Not recognized. Try again."
-                            }
-                        }
-                    )
-                    val info = BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("NIGHTHEX")
-                        .setSubtitle(if (fa) "برای ورود هویتت را تأیید کن" else "Authenticate to unlock NIGHTHEX")
-                        .setAllowedAuthenticators(authenticators)
-                        .build()
-                    prompt.authenticate(info)
-                }
-            }
-        }
-    }
-    LaunchedEffect(Unit) {
-        if (!promptStarted) {
-            promptStarted = true
-            authenticate()
-        }
-    }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().background(palette.background).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -635,17 +612,50 @@ private fun AppLockScreen(
         Spacer(Modifier.height(18.dp))
         Text(if (fa) "برنامه قفل است" else "App locked",
             color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        if (status.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Text(status, color = palette.muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it.take(64); error = "" },
+            label = { Text(if (fa) "رمز برنامه" else "App password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = Color(0xFFFF7777), fontSize = 12.sp)
         }
         Spacer(Modifier.height(18.dp))
-        Button(onClick = { authenticate() },
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
-            Text(if (fa) "تلاش دوباره" else "Try again")
-        }
+        Button(
+            onClick = {
+                if (verifyAppLockPassword(password, passwordHash)) onUnlocked()
+                else error = if (fa) "رمز اشتباه است." else "Incorrect password."
+            },
+            enabled = password.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+        ) { Text(if (fa) "بازکردن قفل" else "Unlock") }
     }
 }
+
+private fun createAppLockPasswordHash(password: String): String = runCatching {
+    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+    val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
+    val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    spec.clearPassword()
+    Base64.encodeToString(salt, Base64.NO_WRAP) + ":" +
+        Base64.encodeToString(hash, Base64.NO_WRAP)
+}.getOrDefault("")
+
+private fun verifyAppLockPassword(password: String, stored: String): Boolean = runCatching {
+    val parts = stored.split(":")
+    if (parts.size != 2) return false
+    val salt = Base64.decode(parts[0], Base64.NO_WRAP)
+    val expected = Base64.decode(parts[1], Base64.NO_WRAP)
+    val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
+    val actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    spec.clearPassword()
+    java.security.MessageDigest.isEqual(expected, actual)
+}.getOrDefault(false)
 
 @Composable
 private fun ScreenTitle(title: String, subtitle: String, palette: NightTheme) {
@@ -1913,6 +1923,7 @@ private fun SettingsScreen(
     selectedTheme: String,
     appLockEnabled: Boolean,
     onAppLockChange: (Boolean) -> Unit,
+    onAppLockPasswordSet: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -1934,6 +1945,10 @@ private fun SettingsScreen(
     var channelSaving by remember { mutableStateOf(false) }
     var inviteSaving by remember { mutableStateOf(false) }
     var privacyExpanded by remember { mutableStateOf(false) }
+    var lockDialogOpen by remember { mutableStateOf(false) }
+    var lockPassword by remember { mutableStateOf("") }
+    var lockPasswordConfirm by remember { mutableStateOf("") }
+    var lockSetupError by remember { mutableStateOf("") }
     var cloudExpanded by remember { mutableStateOf(false) }
     var cloudLoading by remember { mutableStateOf(false) }
     var cloudStatus by remember { mutableStateOf("") }
@@ -2414,27 +2429,71 @@ private fun SettingsScreen(
         SettingsRow(
             if (fa) "قفل برنامه" else "App lock",
             if (appLockEnabled) {
-                if (fa) "فعال — اثر انگشت یا قفل صفحه" else "On — biometrics or device lock"
+                if (fa) "فعال — قفل با رمز انتخابی" else "On — custom password"
             } else {
-                if (fa) "غیرفعال" else "Off"
+                if (fa) "غیرفعال؛ برای فعال‌سازی بزن" else "Off — tap to enable"
             },
             "🔒", palette
         ) {
-            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            val availability = BiometricManager.from(context).canAuthenticate(authenticators)
             if (appLockEnabled) {
                 onAppLockChange(false)
-            } else if (availability == BiometricManager.BIOMETRIC_SUCCESS) {
-                onAppLockChange(true)
             } else {
-                draftStatus = if (fa) "ابتدا قفل صفحه یا اثر انگشت گوشی را از تنظیمات اندروید فعال کن."
-                    else "Set up a screen lock or fingerprint in Android settings first."
+                lockPassword = ""
+                lockPasswordConfirm = ""
+                lockSetupError = ""
+                lockDialogOpen = true
             }
         }
-        if (draftStatus.contains("قفل صفحه") || draftStatus.contains("Set up a screen lock")) {
-            Text(draftStatus, color = palette.muted, fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        if (lockDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { lockDialogOpen = false },
+                title = { Text(if (fa) "انتخاب رمز قفل برنامه" else "Choose an app-lock password") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(if (fa) "یک رمز حداقل ۶ رقمی انتخاب کن و دوباره واردش کن. اثر انگشت لازم نیست."
+                            else "Choose a password of at least 6 characters and enter it again. No fingerprint is needed.",
+                            color = palette.muted, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = lockPassword,
+                            onValueChange = { lockPassword = it.take(64) },
+                            label = { Text(if (fa) "رمز دلخواه" else "Password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                        OutlinedTextField(
+                            value = lockPasswordConfirm,
+                            onValueChange = { lockPasswordConfirm = it.take(64) },
+                            label = { Text(if (fa) "تکرار رمز" else "Confirm password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                        if (lockSetupError.isNotBlank()) Text(lockSetupError, color = Color(0xFFFF7777), fontSize = 11.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        when {
+                            lockPassword.length < 6 -> lockSetupError = if (fa) "رمز باید حداقل ۶ نویسه باشد." else "Password must be at least 6 characters."
+                            lockPassword != lockPasswordConfirm -> lockSetupError = if (fa) "دو رمز یکسان نیستند." else "Passwords do not match."
+                            else -> {
+                                val hash = createAppLockPasswordHash(lockPassword)
+                                if (hash.isBlank()) {
+                                    lockSetupError = if (fa) "ذخیره رمز انجام نشد؛ دوباره تلاش کن." else "Could not save password. Try again."
+                                } else {
+                                    onAppLockPasswordSet(hash)
+                                    onAppLockChange(true)
+                                    lockDialogOpen = false
+                                }
+                            }
+                        }
+                    }) { Text(if (fa) "فعال‌کردن قفل" else "Enable lock") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { lockDialogOpen = false }) { Text(if (fa) "انصراف" else "Cancel") }
+                }
+            )
         }
 
         SettingsRow(
