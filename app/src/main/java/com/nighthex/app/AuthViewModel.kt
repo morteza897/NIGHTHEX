@@ -28,6 +28,7 @@ class AuthViewModel : ViewModel() {
     private val _state = MutableStateFlow(AuthState())
     val state: StateFlow<AuthState> = _state
     @Volatile private var securityCheckRunning = false
+    @Volatile private var restoreSessionRunning = false
 
     fun refreshSecurityState(deviceId: String) {
         val current = _state.value
@@ -81,7 +82,8 @@ class AuthViewModel : ViewModel() {
     }
 
     fun restoreSession(refreshToken: String, deviceId: String) {
-        if (_state.value.loading || _state.value.authenticated) return
+        if (_state.value.loading || _state.value.authenticated || restoreSessionRunning) return
+        restoreSessionRunning = true
         viewModelScope.launch {
             _state.value = AuthState(loading = true)
             try {
@@ -146,7 +148,7 @@ class AuthViewModel : ViewModel() {
                 )
             } catch (e: Exception) {
                 _state.value = AuthState(
-                    message = "Internet connection is unavailable. Your saved session is محفوظ; reconnect and try again."
+                    message = "Internet connection is unavailable. Your saved session is preserved; reconnect and try again."
                 )
             }
         }
