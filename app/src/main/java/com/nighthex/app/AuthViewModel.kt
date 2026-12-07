@@ -90,7 +90,20 @@ class AuthViewModel : ViewModel() {
                 }
                 val token = result.accessToken
                 val userId = result.userId
-                if (!result.success || token.isNullOrBlank() || userId.isNullOrBlank()) {
+                if (!result.success) {
+                    val reason = result.message.lowercase()
+                    val expired = reason.contains("invalid refresh") ||
+                        reason.contains("refresh token not found") ||
+                        reason.contains("refresh_token_not_found") ||
+                        reason.contains("expired") ||
+                        reason.contains("revoked")
+                    _state.value = AuthState(
+                        message = if (expired) "Session expired. Please sign in again."
+                        else "Internet connection is unavailable. Your saved session is محفوظ; reconnect and try again."
+                    )
+                    return@launch
+                }
+                if (token.isNullOrBlank() || userId.isNullOrBlank()) {
                     _state.value = AuthState(message = "Session expired. Please sign in again.")
                     return@launch
                 }
@@ -132,7 +145,9 @@ class AuthViewModel : ViewModel() {
                     isAdmin = access.value?.isAdmin == true
                 )
             } catch (e: Exception) {
-                _state.value = AuthState(message = e.message ?: "Could not restore session.")
+                _state.value = AuthState(
+                    message = "Internet connection is unavailable. Your saved session is محفوظ; reconnect and try again."
+                )
             }
         }
     }
