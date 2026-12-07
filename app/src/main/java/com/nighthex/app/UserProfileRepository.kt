@@ -149,14 +149,17 @@ object UserProfileRepository {
             connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             connection.setRequestProperty("Authorization", "Bearer $accessToken")
             connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Prefer", "return=minimal")
+            connection.setRequestProperty("Prefer", "return=representation")
             val body = JSONObject()
                 .put("username", normalized)
                 .put("display_name", displayName.trim())
                 .put("bio", normalizedBio)
                 .put("updated_at", java.time.Instant.now().toString())
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            connection.responseCode in 200..299
+            if (connection.responseCode !in 200..299) return false
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            val updatedProfiles = org.json.JSONArray(response)
+            updatedProfiles.length() == 1 && updatedProfiles.getJSONObject(0).optString("id") == userId
         } catch (_: Exception) {
             false
         } finally {
