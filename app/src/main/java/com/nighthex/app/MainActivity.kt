@@ -271,6 +271,21 @@ fun NighthexApp(
     val refreshScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
     var contentRefreshVersion by remember { mutableIntStateOf(0) }
+    var requiredUpdate by remember { mutableStateOf<NighthexRelease?>(null) }
+    var updateCheckFinished by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) { AppUpdateRepository.latestRelease() }
+        val release = result.getOrNull()
+        val installedVersion = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
+        if (release != null && isNewerNighthexVersion(release.tagName, installedVersion)) {
+            requiredUpdate = release
+        }
+        updateCheckFinished = true
+    }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
@@ -353,6 +368,41 @@ fun NighthexApp(
                     refreshSignal = contentRefreshVersion
                 )
             }
+            }
+            if (updateCheckFinished && requiredUpdate != null) {
+                val release = requiredUpdate!!
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = {
+                        Text(if (fa) "به‌روزرسانی اجباری NIGHTHEX" else "NIGHTHEX update required",
+                            color = palette.accent, fontWeight = FontWeight.Bold)
+                    },
+                    text = {
+                        Text(
+                            if (fa) "نسخه فعلی برنامه قدیمی است. برای ادامه استفاده از NIGHTHEX باید نسخه ${release.tagName} را نصب کنی. اطلاعات حساب و پیام‌ها با به‌روزرسانی عادی حفظ می‌شوند."
+                            else "Your app version is outdated. Install ${release.tagName} to continue using NIGHTHEX. Your account and messages are kept during a normal app update.",
+                            color = Color.White
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val target = release.apkUrl ?: release.pageUrl
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                        ) {
+                            Text(if (fa) "دریافت به‌روزرسانی" else "Get update")
+                        }
+                    },
+                    dismissButton = {},
+                    containerColor = palette.surface
+                )
             }
         }
     }
