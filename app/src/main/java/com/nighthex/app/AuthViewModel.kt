@@ -101,7 +101,7 @@ class AuthViewModel : ViewModel() {
                         reason.contains("revoked")
                     _state.value = AuthState(
                         message = if (expired) "Session expired. Please sign in again."
-                        else "Internet connection is unavailable. Your saved session is محفوظ; reconnect and try again."
+                        else "Internet connection is unavailable. Your saved session is preserved; reconnect and try again."
                     )
                     return@launch
                 }
@@ -146,10 +146,12 @@ class AuthViewModel : ViewModel() {
                     accountLanguage = profile?.language ?: "fa",
                     isAdmin = access.value?.isAdmin == true
                 )
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _state.value = AuthState(
                     message = "Internet connection is unavailable. Your saved session is preserved; reconnect and try again."
                 )
+            } finally {
+                restoreSessionRunning = false
             }
         }
     }
