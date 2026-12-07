@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ArrowBack
@@ -231,6 +232,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NighthexApp(
     language: String,
@@ -265,6 +267,10 @@ fun NighthexApp(
     }
     val fa = language == "fa"
     val palette = NightThemes[selectedTheme] ?: NightThemes.getValue("default")
+    val context = LocalContext.current
+    val refreshScope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
+    var contentRefreshVersion by remember { mutableIntStateOf(0) }
     CompositionLocalProvider(
         LocalLayoutDirection provides if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
@@ -278,6 +284,28 @@ fun NighthexApp(
                 onSurface = Color.White
             )
         ) {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    if (!isRefreshing) {
+                        isRefreshing = true
+                        if (isAuthenticated) {
+                            authViewModel.refreshSecurityState(deviceId)
+                            contentRefreshVersion++
+                        } else {
+                            authViewModel.clearMessage()
+                            SessionStore.read(context)?.let {
+                                authViewModel.restoreSession(it, deviceId)
+                            }
+                        }
+                        refreshScope.launch {
+                            delay(1000L)
+                            isRefreshing = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
             if (accessBlocked) {
                 Column(
                     modifier = Modifier.fillMaxSize().background(palette.background)
@@ -308,6 +336,7 @@ fun NighthexApp(
             } else if (appLocked) {
                 AppLockScreen(fa = fa, palette = palette, passwordHash = appLockPasswordHash, onUnlocked = onAppUnlocked)
             } else {
+                key(contentRefreshVersion) {
                 MessagingShell(
                     fa = fa,
                     palette = palette,
@@ -323,6 +352,8 @@ fun NighthexApp(
                     isAdmin = isAdmin,
                     deviceId = deviceId
                 )
+                }
+            }
             }
         }
     }
