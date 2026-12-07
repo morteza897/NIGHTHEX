@@ -648,13 +648,16 @@ private fun createAppLockPasswordHash(password: String): String = runCatching {
 
 private fun verifyAppLockPassword(password: String, stored: String): Boolean = runCatching {
     val parts = stored.split(":")
-    if (parts.size != 2) return false
-    val salt = Base64.decode(parts[0], Base64.NO_WRAP)
-    val expected = Base64.decode(parts[1], Base64.NO_WRAP)
-    val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
-    val actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-    spec.clearPassword()
-    java.security.MessageDigest.isEqual(expected, actual)
+    if (parts.size != 2) {
+        false
+    } else {
+        val salt = Base64.decode(parts[0], Base64.NO_WRAP)
+        val expected = Base64.decode(parts[1], Base64.NO_WRAP)
+        val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
+        val actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        spec.clearPassword()
+        java.security.MessageDigest.isEqual(expected, actual)
+    }
 }.getOrDefault(false)
 
 @Composable
