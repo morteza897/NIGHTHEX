@@ -123,7 +123,15 @@ class MainActivity : FragmentActivity() {
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, authState.authenticated, deviceId) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) authViewModel.refreshSecurityState(deviceId)
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        if (authState.authenticated) {
+                            authViewModel.refreshSecurityState(deviceId)
+                        } else {
+                            SessionStore.read(this@MainActivity)?.let {
+                                authViewModel.restoreSession(it, deviceId)
+                            }
+                        }
+                    }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
