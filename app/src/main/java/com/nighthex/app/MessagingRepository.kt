@@ -32,6 +32,11 @@ data class ChatMessage(
     val attachmentName: String? = null
 )
 
+data class ChatSenderProfile(
+    val displayName: String,
+    val username: String
+)
+
 data class ChannelDetails(
     val name: String,
     val description: String,
@@ -417,6 +422,38 @@ object MessagingRepository {
             RepositoryResult(value = items)
         } catch (_: Exception) {
             RepositoryResult(error = "Message response could not be read.")
+        }
+    }
+
+    fun loadMessageSenderProfiles(
+        token: String,
+        senderIds: List<String>
+    ): RepositoryResult<Map<String, ChatSenderProfile>> {
+        val ids = senderIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return RepositoryResult(value = emptyMap())
+        val filter = ids.joinToString(",") { encoded(it) }
+        val result = request(
+            "user_profiles?id=in.($filter)&select=id,display_name,username",
+            token
+        )
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val array = JSONArray(raw)
+            val profiles = buildMap {
+                for (i in 0 until array.length()) {
+                    val row = array.getJSONObject(i)
+                    put(
+                        row.optString("id"),
+                        ChatSenderProfile(
+                            displayName = row.optString("display_name"),
+                            username = row.optString("username")
+                        )
+                    )
+                }
+            }
+            RepositoryResult(value = profiles)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Sender profiles could not be read.")
         }
     }
 
