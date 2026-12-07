@@ -156,6 +156,13 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    fun clearMessage() {
+        val current = _state.value
+        if (!current.loading) {
+            _state.value = current.copy(message = "", success = false)
+        }
+    }
+
     fun onDeviceSessionRevoked() {
         if (_state.value.authenticated) {
             _state.value = AuthState(
