@@ -3489,26 +3489,36 @@ private fun SettingsScreen(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 val quota = cloudQuota
                 if (quota != null) {
-                    val allocated = quota.allocatedBytes.coerceAtLeast(1L)
+                    val allocated = quota.allocatedBytes.coerceAtLeast(0L)
                     val used = quota.usedBytes.coerceAtLeast(0L)
-                    val progress = (used.toDouble() / allocated.toDouble()).coerceIn(0.0, 1.0).toFloat()
+                    val remaining = CloudQuotaDisplayPolicy.remainingBytes(used, allocated)
+                    val progress = CloudQuotaDisplayPolicy.usageFraction(used, allocated)
+                    val usedLabel = CloudQuotaDisplayPolicy.formatBytes(used)
+                    val allocatedLabel = CloudQuotaDisplayPolicy.formatBytes(allocated)
+                    val remainingLabel = CloudQuotaDisplayPolicy.formatBytes(remaining)
                     Text(
-                        if (fa) "سهمیه اختصاصی حساب: ۱۰ گیگابایت"
-                        else "Personal account allocation: 10 GB",
+                        if (fa) "سهمیه اختصاصی حساب: $allocatedLabel"
+                        else "Personal account allocation: $allocatedLabel",
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        if (fa) "مصرف‌شده: ${used / (1024 * 1024)} مگابایت از ۱۰۲۴۰ مگابایت"
-                        else "Used: ${used / (1024 * 1024)} MB of 10240 MB",
+                        if (fa) "مصرف‌شده: $usedLabel از $allocatedLabel (${CloudQuotaDisplayPolicy.usagePercent(used, allocated)}٪)"
+                        else "Used: $usedLabel of $allocatedLabel (${CloudQuotaDisplayPolicy.usagePercent(used, allocated)}%)",
                         color = palette.muted,
                         fontSize = 11.sp
                     )
                     LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
                     Text(
-                        if (fa) "سقف اسمی سرویس فعلی: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} گیگابایت؛ مشترک در کل سازمان"
-                        else "Current provider plan allowance: ${quota.activeCapacityBytes / (1024L * 1024L * 1024L)} GB, shared across the organization",
+                        if (fa) "فضای باقی‌مانده: $remainingLabel"
+                        else "Available: $remainingLabel",
+                        color = palette.accent,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        if (fa) "ظرفیت فعال ارائه‌دهندگان: ${CloudQuotaDisplayPolicy.formatBytes(quota.activeCapacityBytes)}؛ مشترک در کل سازمان"
+                        else "Active provider capacity: ${CloudQuotaDisplayPolicy.formatBytes(quota.activeCapacityBytes)}, shared across the organization",
                         color = palette.muted,
                         fontSize = 10.sp
                     )
@@ -3520,9 +3530,10 @@ private fun SettingsScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     quota.providers.forEach { provider ->
+                        val capacity = provider.capacityBytes?.let { CloudQuotaDisplayPolicy.formatBytes(it) }
                         Text(
                             "${provider.name} · " + if (provider.enabled) {
-                                if (fa) "متصل" else "Connected"
+                                (if (fa) "متصل" else "Connected") + (capacity?.let { " · $it" } ?: "")
                             } else {
                                 if (fa) "در انتظار اتصال" else "Awaiting connection"
                             },
@@ -3530,12 +3541,14 @@ private fun SettingsScreen(
                             fontSize = 10.sp
                         )
                     }
-                    Text(
-                        if (fa) "مصرف پروژه‌های دیگر سازمان هم می‌تواند از ظرفیت باقی‌مانده کم کند. سهمیه ۱۰ گیگ هر نفر تا اتصال فضای بیشتر، کاملاً قابل استفاده نیست."
-                        else "Other projects in the organization may also consume this allowance. The full 10 GB per account is not usable until more storage providers are connected.",
-                        color = palette.muted,
-                        fontSize = 10.sp
-                    )
+                    if (quota.activeCapacityBytes < allocated) {
+                        Text(
+                            if (fa) "ظرفیت واقعی ارائه‌دهندگان از سهمیهٔ حساب کمتر است؛ بارگذاری تا افزایش ظرفیت ممکن است محدود شود."
+                            else "Actual provider capacity is lower than the account allocation; uploads may be limited until capacity is increased.",
+                            color = palette.muted,
+                            fontSize = 10.sp
+                        )
+                    }
                 } else if (!cloudLoading) {
                     Text(
                         if (fa) "اطلاعات سهمیه پس از راه‌اندازی نهایی فضای ابری نمایش داده می‌شود."
