@@ -846,6 +846,32 @@ object MessagingRepository {
         }
     }
 
+    fun registerFcmToken(token: String, deviceId: String, fcmToken: String): RepositoryResult<Boolean> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL("${SupabaseConfig.URL}/functions/v1/nighthex-register-fcm")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            val payload = JSONObject()
+                .put("device_id", deviceId)
+                .put("fcm_token", fcmToken)
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) RepositoryResult(value = true)
+            else RepositoryResult(error = "FCM registration failed ($code).")
+        } catch (e: Exception) {
+            RepositoryResult(error = e.message ?: "FCM registration failed.")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun getNtfyTopic(token: String, deviceId: String): RepositoryResult<String> {
         val result = request("rpc/get_or_create_nighthex_ntfy_topic", token, "POST",
             JSONObject().put("p_device_id", deviceId))
