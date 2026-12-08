@@ -1642,6 +1642,13 @@ private fun ConversationScreen(
     }
     fun downloadAttachment(message: ChatMessage) {
         val path = message.attachmentPath ?: return
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = message
+            downloadPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         if (transferActive) return
         scope.launch {
             transferActive = true
@@ -2164,6 +2171,10 @@ private fun ConversationScreen(
                     } catch (e: Exception) {
                         status = e.message ?: if (fa) "ارسال پیوست ناموفق بود." else "Attachment send failed."
                     } finally {
+                        if (transferKind == "upload") {
+                            transferActive = false
+                            transferKind = ""
+                        }
                         attachmentBusy = false
                     }
                 }
