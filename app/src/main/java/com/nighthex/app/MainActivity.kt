@@ -471,13 +471,14 @@ private fun MessagingShell(
                 notificationPrefs.edit().putBoolean("notification_permission_asked", true).apply()
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else if (notificationGranted) {
-                // Fetch the OS-managed FCM registration token on a worker thread.
-                // The token is encrypted at rest; server registration is handled in the next push-integration step.
+                // Fetch the OS-managed FCM token, store it encrypted, and register it
+                // against the authenticated account through the server-validated Edge Function.
                 withContext(Dispatchers.IO) {
                     runCatching {
                         Tasks.await(FirebaseMessaging.getInstance().token)
                     }.getOrNull()?.let { fcmToken ->
                         SessionStore.saveFcmToken(context, fcmToken)
+                        MessagingRepository.registerFcmToken(accessToken, deviceId, fcmToken)
                     }
                 }
                 val topicResult = withContext(Dispatchers.IO) {
