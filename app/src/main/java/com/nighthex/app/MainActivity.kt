@@ -1624,7 +1624,12 @@ private fun ConversationScreen(
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
     val context = LocalContext.current
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> selectedAttachment = uri }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        selectedAttachment = uri
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) selectedAttachment = uri
+    }
     LaunchedEffect(entry.id, accessToken, messagesRetry) {
         if (accessToken.isNotBlank()) {
             messagesLoading = rows.isEmpty()
@@ -1940,7 +1945,22 @@ private fun ConversationScreen(
                 color = palette.accent, fontSize = 11.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { imagePicker.launch(arrayOf("*/*")) }) {
+            TextButton(
+                enabled = !attachmentBusy,
+                onClick = {
+                    imagePicker.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+            ) {
+                Text(if (fa) "عکس" else "Photo", color = palette.accent, fontSize = 11.sp)
+            }
+            TextButton(
+                enabled = !attachmentBusy,
+                onClick = { attachmentPicker.launch(arrayOf("*/*")) }
+            ) {
                 Text("＋", color = palette.accent, fontSize = 23.sp)
             }
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
