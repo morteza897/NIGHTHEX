@@ -2466,7 +2466,7 @@ private fun ConversationScreen(
                                     actionLoading = true
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            if (canEdit) MessagingRepository.deleteMessage(accessToken, entry.type, message.id)
+                                            if (canEdit) MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
                                             else MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
                                         }
                                         if (result.isSuccess) {
