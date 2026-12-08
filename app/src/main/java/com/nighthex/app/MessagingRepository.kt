@@ -598,7 +598,8 @@ object MessagingRepository {
         input: java.io.InputStream,
         contentLength: Long,
         mime: String,
-        fileName: String
+        fileName: String,
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): RepositoryResult<String> {
         if (contentLength == 0L) return RepositoryResult(error = "فایل خالی است.")
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "attachment.bin" }
@@ -617,7 +618,20 @@ object MessagingRepository {
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
             conn.setRequestProperty("x-upsert", "false")
-            conn.outputStream.use { output -> input.use { it.copyTo(output, 64 * 1024) } }
+            conn.outputStream.use { output ->
+                input.use { source ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        sent += count
+                        onProgress(sent, contentLength)
+                    }
+                    output.flush()
+                }
+            }
             val code = conn.responseCode
             if (code in 200..299) RepositoryResult(value = objectPath)
             else RepositoryResult(error = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "Upload failed ($code).")
