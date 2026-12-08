@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({
             message: {
               token: device.fcm_token,
-              data: { event: "nighthex_new_message" },
+              data: { event: "nighthex_new_message", post_id: postId },
               android: { priority: "HIGH", ttl: "3600s" },
             },
           }),
