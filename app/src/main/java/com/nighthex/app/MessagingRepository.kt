@@ -33,6 +33,12 @@ data class ChatMessage(
     val replyToMessageId: String? = null
 )
 
+data class MessageReaction(
+    val emoji: String,
+    val count: Int,
+    val reactedByMe: Boolean
+)
+
 data class ChatSenderProfile(
     val displayName: String,
     val username: String
@@ -522,6 +528,68 @@ object MessagingRepository {
         val result = request(table, token, "POST", payload, "return=minimal")
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
+    }
+
+    fun loadMessageReactions(
+        token: String,
+        messageType: String,
+        messageIds: List<String>,
+        currentUserId: String
+    ): RepositoryResult<Map<String, List<MessageReaction>>> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        val ids = messageIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return RepositoryResult(value = emptyMap())
+        val filter = ids.joinToString(",") { encoded(it) }
+        val result = request(
+            "message_reactions?message_type=eq.$type&message_id=in.($filter)&select=message_id,user_id,emoji",
+            token
+        )
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            val grouped = linkedMapOf<String, MutableMap<String, Pair<Int, Boolean>>>()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val messageId = row.optString("message_id")
+                val emoji = row.optString("emoji")
+                val user = row.optString("user_id")
+                val current = grouped.getOrPut(messageId) { linkedMapOf() }[emoji] ?: (0 to false)
+                grouped[messageId]?.set(emoji, (current.first + 1) to (current.second || user == currentUserId))
+            }
+            RepositoryResult(value = grouped.mapValues { (_, reactions) ->
+                reactions.map { (emoji, data) -> MessageReaction(emoji, data.first, data.second) }
+                    .sortedByDescending { it.count }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Message reactions could not be read.")
+        }
+    }
+
+    fun toggleMessageReaction(
+        token: String,
+        messageType: String,
+        messageId: String,
+        userId: String,
+        emoji: String
+    ): RepositoryResult<Boolean> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        val query = "message_reactions?message_type=eq.$type&message_id=eq.${encoded(messageId)}&user_id=eq.${encoded(userId)}&emoji=eq.${encoded(emoji)}"
+        val existing = request(query, token)
+        val raw = existing.value ?: return RepositoryResult(error = existing.error)
+        return if (JSONArray(raw).length() > 0) {
+            val removed = request(query, token, "DELETE", prefer = "return=minimal")
+            if (removed.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = removed.error)
+        } else {
+            val inserted = request(
+                "message_reactions",
+                token,
+                "POST",
+                JSONObject().put("message_type", type).put("message_id", messageId)
+                    .put("user_id", userId).put("emoji", emoji),
+                "return=minimal"
+            )
+            if (inserted.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = inserted.error)
+        }
     }
 
     fun uploadChatAttachment(
