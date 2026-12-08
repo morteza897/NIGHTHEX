@@ -1634,10 +1634,11 @@ private fun ConversationScreen(
     var transferKind by remember { mutableStateOf("") }
     var transferActive by remember { mutableStateOf(false) }
     var pendingDownload by remember { mutableStateOf<ChatMessage?>(null) }
+    val downloadAction = remember { mutableStateOf<((ChatMessage) -> Unit)?>(null) }
     val downloadPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val target = pendingDownload
         pendingDownload = null
-        if (granted && target != null) downloadAttachment(target)
+        if (granted && target != null) downloadAction.value?.invoke(target)
         else if (!granted) status = if (fa) "اجازهٔ ذخیره فایل داده نشد." else "Storage permission was not granted."
     }
     fun downloadAttachment(message: ChatMessage) {
@@ -1700,6 +1701,7 @@ private fun ConversationScreen(
             }
         }
     }
+    downloadAction.value = ::downloadAttachment
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var showCameraOptions by remember { mutableStateOf(false) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
