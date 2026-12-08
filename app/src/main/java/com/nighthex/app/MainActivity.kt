@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
 import android.content.Intent
+import android.content.ContentValues
 import android.app.DownloadManager
 import android.os.Environment
 import androidx.fragment.app.FragmentActivity
@@ -20,6 +21,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
+import android.provider.MediaStore
+import android.media.MediaScannerConnection
 import android.provider.Settings
 import android.net.Uri
 import android.widget.MediaController
@@ -1634,12 +1637,20 @@ private fun ConversationScreen(
     var transferKind by remember { mutableStateOf("") }
     var transferActive by remember { mutableStateOf(false) }
     var pendingDownload by remember { mutableStateOf<ChatMessage?>(null) }
+    var pendingGallerySave by remember { mutableStateOf<ChatMessage?>(null) }
     val downloadAction = remember { mutableStateOf<((ChatMessage) -> Unit)?>(null) }
+    val gallerySaveAction = remember { mutableStateOf<((ChatMessage) -> Unit)?>(null) }
     val downloadPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val target = pendingDownload
         pendingDownload = null
         if (granted && target != null) downloadAction.value?.invoke(target)
         else if (!granted) status = if (fa) "اجازهٔ ذخیره فایل داده نشد." else "Storage permission was not granted."
+    }
+    val galleryPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val target = pendingGallerySave
+        pendingGallerySave = null
+        if (granted && target != null) gallerySaveAction.value?.invoke(target)
+        else if (!granted) status = if (fa) "اجازهٔ ذخیره در گالری داده نشد." else "Gallery storage permission was not granted."
     }
     fun downloadAttachment(message: ChatMessage) {
         val path = message.attachmentPath ?: return
@@ -1701,6 +1712,104 @@ private fun ConversationScreen(
             }
         }
     }
+    fun saveAttachmentToGallery(message: ChatMessage) {
+        val path = message.attachmentPath ?: return
+        val mime = message.attachmentMime.orEmpty()
+        if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+            status = if (fa) "فقط عکس و ویدیو در گالری ذخیره می‌شوند." else "Only photos and videos can be saved to the gallery."
+            return
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingGallerySave = message
+            galleryPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        if (transferActive) return
+        scope.launch {
+            transferActive = true
+            transferKind = "gallery"
+            transferMessageId = message.id
+            transferProgress = 0f
+            status = if (fa) "در حال ذخیره در گالری..." else "Saving to gallery..."
+            var insertedUri: Uri? = null
+            var legacyFile: java.io.File? = null
+            try {
+                val signed = withContext(Dispatchers.IO) {
+                    MessagingRepository.createChatAttachmentSignedUrl(accessToken, path)
+                }
+                val url = signed.value ?: error(signed.error ?: "Could not create attachment link.")
+                val rawName = message.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_media"
+                val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                    .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_media" }
+                withContext(Dispatchers.IO) {
+                    val resolver = context.contentResolver
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val isVideo = mime.startsWith("video/")
+                        val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH,
+                                if (isVideo) Environment.DIRECTORY_MOVIES + "/NIGHTHEX"
+                                else Environment.DIRECTORY_PICTURES + "/NIGHTHEX")
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val destination = resolver.insert(collection, values)
+                            ?: error("Could not create gallery media entry.")
+                        insertedUri = destination
+                        try {
+                            val connection = java.net.URL(url).openConnection()
+                            connection.connectTimeout = 20000
+                            connection.readTimeout = 30000
+                            connection.getInputStream().use { input ->
+                                resolver.openOutputStream(destination, "w")?.use { output ->
+                                    input.copyTo(output)
+                                } ?: error("Could not open gallery output.")
+                            }
+                            val publish = ContentValues().apply {
+                                put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            }
+                            resolver.update(destination, publish, null, null)
+                        } catch (e: Exception) {
+                            resolver.delete(destination, null, null)
+                            throw e
+                        }
+                    } else {
+                        val folderName = if (mime.startsWith("video/")) Environment.DIRECTORY_MOVIES
+                            else Environment.DIRECTORY_PICTURES
+                        val folder = java.io.File(
+                            Environment.getExternalStoragePublicDirectory(folderName),
+                            "NIGHTHEX"
+                        )
+                        if (!folder.exists() && !folder.mkdirs()) error("Could not create gallery folder.")
+                        val destination = java.io.File(folder, safeName)
+                        legacyFile = destination
+                        val connection = java.net.URL(url).openConnection()
+                        connection.connectTimeout = 20000
+                        connection.readTimeout = 30000
+                        connection.getInputStream().use { input ->
+                            java.io.FileOutputStream(destination).use { output -> input.copyTo(output) }
+                        }
+                        MediaScannerConnection.scanFile(context, arrayOf(destination.absolutePath), arrayOf(mime), null)
+                    }
+                }
+                transferProgress = 1f
+                status = if (fa) "ذخیره شد؛ فایل در آلبوم NIGHTHEX گالری قرار گرفت." else "Saved to the NIGHTHEX album in your gallery."
+            } catch (e: Exception) {
+                insertedUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+                legacyFile?.delete()
+                status = e.message ?: if (fa) "ذخیره در گالری ناموفق بود." else "Could not save to gallery."
+            } finally {
+                transferActive = false
+                transferKind = ""
+                transferMessageId = null
+            }
+        }
+    }
+    gallerySaveAction.value = ::saveAttachmentToGallery
     downloadAction.value = ::downloadAttachment
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var showCameraOptions by remember { mutableStateOf(false) }
@@ -1980,7 +2089,7 @@ private fun ConversationScreen(
                                 AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
-                                if (transferActive && transferMessageId == message.id && transferKind == "download") {
+                                if (transferActive && transferMessageId == message.id && transferKind in setOf("download", "gallery")) {
                                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC050912)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                                         LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
                                         Text("${(transferProgress * 100).toInt()}%", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
@@ -2041,7 +2150,19 @@ private fun ConversationScreen(
                                     color = palette.accent, maxLines = 2)
                             }
                         }
-                        TextButton(onClick = { downloadAttachment(message) }) {
+                        if (mime.startsWith("image/") || mime.startsWith("video/")) {
+                            TextButton(
+                                enabled = !transferActive,
+                                onClick = { saveAttachmentToGallery(message) }
+                            ) {
+                                Text(if (fa) "▣ ذخیره در گالری" else "▣ Save to gallery",
+                                    color = palette.accent, fontSize = 11.sp)
+                            }
+                        }
+                        TextButton(
+                            enabled = !transferActive,
+                            onClick = { downloadAttachment(message) }
+                        ) {
                             Text(if (fa) "⬇ دانلود در پوشه Downloads" else "⬇ Download to Downloads",
                                 color = palette.accent, fontSize = 11.sp)
                         }
