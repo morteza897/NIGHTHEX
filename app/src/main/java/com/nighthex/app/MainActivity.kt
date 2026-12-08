@@ -1025,6 +1025,14 @@ private fun InboxScreen(
         val otherItems = remoteItems
             .filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }
             .sortedByDescending { it.lastActivity }
+        // Direct conversations are already shown above; don't list the same member twice.
+        val existingDirectUsernames = otherItems
+            .filter { it.type == "conversation" }
+            .map { it.title.trim().removePrefix("@").lowercase() }
+            .toSet()
+        val membersWithoutChat = members.filterNot {
+            it.username.trim().removePrefix("@").lowercase() in existingDirectUsernames
+        }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 16.dp)
@@ -1095,7 +1103,7 @@ private fun InboxScreen(
                         color = palette.muted, fontSize = 11.sp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
                 }
-            } else if (members.isEmpty()) {
+            } else if (membersWithoutChat.isEmpty()) {
                 item {
                     Text(
                         if (fa) "عضوی برای شروع گفت‌وگوی خصوصی پیدا نشد." else "No members available for a private chat.",
@@ -1104,7 +1112,7 @@ private fun InboxScreen(
                     )
                 }
             } else {
-                items(members, key = { "member-${it.userId}" }) { member ->
+                items(membersWithoutChat, key = { "member-${it.userId}" }) { member ->
                     val displayName = member.displayName.ifBlank {
                         member.username.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }
                     }
