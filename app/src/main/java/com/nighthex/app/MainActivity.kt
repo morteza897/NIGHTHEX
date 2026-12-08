@@ -20,6 +20,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.CachePolicy
@@ -1899,7 +1902,35 @@ private fun ConversationScreen(
                                 .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
                                 .crossfade(true).build()
                             AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(top = 8.dp))
+                        } else if (mime.startsWith("video/")) {
+                            val videoSourceKey = "$attachmentPath|$accessToken"
+                            val videoUrl = MessagingRepository.authenticatedAttachmentUrl(attachmentPath)
+                            val videoHeaders = mapOf(
+                                "apikey" to SupabaseConfig.PUBLISHABLE_KEY,
+                                "Authorization" to "Bearer $accessToken"
+                            )
+                            AndroidView(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(top = 8.dp),
+                                factory = { viewContext ->
+                                    VideoView(viewContext).apply {
+                                        val controller = MediaController(viewContext)
+                                        controller.setAnchorView(this)
+                                        setMediaController(controller)
+                                        tag = videoSourceKey
+                                        setVideoURI(Uri.parse(videoUrl), videoHeaders)
+                                        setOnPreparedListener { player -> player.start() }
+                                    }
+                                },
+                                update = { videoView ->
+                                    if (videoView.tag != videoSourceKey) {
+                                        videoView.stopPlayback()
+                                        videoView.tag = videoSourceKey
+                                        videoView.setVideoURI(Uri.parse(videoUrl), videoHeaders)
+                                    }
+                                }
+                            )
                         } else {
                             TextButton(onClick = {
                                 scope.launch {
