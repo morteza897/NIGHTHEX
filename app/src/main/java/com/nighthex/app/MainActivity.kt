@@ -1624,11 +1624,44 @@ private fun ConversationScreen(
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
     val context = LocalContext.current
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+    var showCameraOptions by remember { mutableStateOf(false) }
+    var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        selectedAttachment = uri
-    }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) selectedAttachment = uri
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) selectedAttachment = uri
+    }
+    val photoCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success && pendingCaptureUri != null) {
+            selectedAttachment = pendingCaptureUri
+        } else {
+            pendingCaptureFile?.delete()
+        }
+        pendingCaptureUri = null
+        pendingCaptureFile = null
+    }
+    val videoCapture = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { success ->
+        if (success && pendingCaptureUri != null) {
+            selectedAttachment = pendingCaptureUri
+        } else {
+            pendingCaptureFile?.delete()
+        }
+        pendingCaptureUri = null
+        pendingCaptureFile = null
+    }
+    fun prepareCameraCapture(extension: String): Uri {
+        val directory = java.io.File(context.cacheDir, "chat-capture")
+        if (!directory.exists() && !directory.mkdirs()) error("Could not prepare camera storage.")
+        val file = java.io.File(directory, "nighthex_${System.currentTimeMillis()}.$extension")
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context, "${context.packageName}.files", file
+        )
+        pendingCaptureFile = file
+        pendingCaptureUri = uri
+        return uri
     }
     LaunchedEffect(entry.id, accessToken, messagesRetry) {
         if (accessToken.isNotBlank()) {
@@ -1947,19 +1980,7 @@ private fun ConversationScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 enabled = !attachmentBusy,
-                onClick = {
-                    imagePicker.launch(
-                        androidx.activity.result.PickVisualMediaRequest(
-                            ActivityResultContracts.PickVisualMedia.ImageOnly
-                        )
-                    )
-                }
-            ) {
-                Text(if (fa) "عکس" else "Photo", color = palette.accent, fontSize = 11.sp)
-            }
-            TextButton(
-                enabled = !attachmentBusy,
-                onClick = { attachmentPicker.launch(arrayOf("*/*")) }
+                onClick = { showAttachmentMenu = true }
             ) {
                 Text("＋", color = palette.accent, fontSize = 23.sp)
             }
@@ -2023,6 +2044,80 @@ private fun ConversationScreen(
                 Text(if (attachmentBusy) "…" else if (fa) "ارسال" else "Send")
             }
         }
+    }
+    if (showAttachmentMenu) {
+        AlertDialog(
+            onDismissRequest = { showAttachmentMenu = false },
+            title = { Text(if (fa) "افزودن پیوست" else "Add attachment", color = Color.White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showAttachmentMenu = false
+                            showCameraOptions = true
+                        }
+                    ) {
+                        Text(if (fa) "📷  دوربین؛ گرفتن عکس یا فیلم" else "📷  Camera; take a photo or video",
+                            color = palette.accent)
+                    }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showAttachmentMenu = false
+                            galleryPicker.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                )
+                            )
+                        }
+                    ) {
+                        Text(if (fa) "🖼  انتخاب از گالری" else "🖼  Choose from gallery",
+                            color = palette.accent)
+                    }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showAttachmentMenu = false
+                            attachmentPicker.launch(arrayOf("*/*"))
+                        }
+                    ) {
+                        Text(if (fa) "📁  فایل‌های گوشی" else "📁  Browse phone files",
+                            color = palette.accent)
+                    }
+                }
+            },
+            confirmButton = {},
+            containerColor = palette.surface
+        )
+    }
+    if (showCameraOptions) {
+        AlertDialog(
+            onDismissRequest = { showCameraOptions = false },
+            title = { Text(if (fa) "دوربین" else "Camera", color = Color.White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showCameraOptions = false
+                            runCatching { photoCapture.launch(prepareCameraCapture("jpg")) }
+                                .onFailure { status = if (fa) "بازکردن دوربین ممکن نشد." else "Could not open camera." }
+                        }
+                    ) { Text(if (fa) "📸  گرفتن عکس" else "📸  Take photo", color = palette.accent) }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showCameraOptions = false
+                            runCatching { videoCapture.launch(prepareCameraCapture("mp4")) }
+                                .onFailure { status = if (fa) "بازکردن دوربین ممکن نشد." else "Could not open camera." }
+                        }
+                    ) { Text(if (fa) "🎥  ضبط ویدئو" else "🎥  Record video", color = palette.accent) }
+                }
+            },
+            confirmButton = {},
+            containerColor = palette.surface
+        )
     }
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
