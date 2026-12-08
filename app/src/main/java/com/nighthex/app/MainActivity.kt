@@ -2043,7 +2043,7 @@ private fun ConversationScreen(
                                 status = if (fa) "متن پیام کپی شد." else "Message copied."
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (fa) "کپی متن پیام" else "Copy message", color = Color.White) }
+                        ) { Text(if (fa) "کپی" else "Copy", color = Color.White) }
                         if (canDelete) {
                             TextButton(
                                 enabled = !actionLoading,
