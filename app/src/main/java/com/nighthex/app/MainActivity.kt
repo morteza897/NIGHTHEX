@@ -1590,6 +1590,7 @@ private fun ConversationScreen(
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
@@ -1792,6 +1793,26 @@ private fun ConversationScreen(
                             modifier = Modifier.padding(bottom = 5.dp)
                         )
                     }
+                    message.replyToMessageId?.let { replyId ->
+                        rows.firstOrNull { it.id == replyId }?.let { replied ->
+                            Column(
+                                Modifier.fillMaxWidth().padding(bottom = 7.dp)
+                                    .background(Color(0x33000000), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    if (replied.senderId == userId) (if (fa) "پاسخ به پیام خودت" else "Reply to your message")
+                                    else (if (fa) "پاسخ به پیام" else "Reply to message"),
+                                    color = palette.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    replied.body.ifBlank { replied.attachmentName ?: if (fa) "پیوست" else "Attachment" },
+                                    color = Color.White, fontSize = 10.sp, maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     if (message.body.isNotBlank()) Text(message.body, color = Color.White, fontSize = 13.sp)
                     val attachmentPath = message.attachmentPath
                     if (!attachmentPath.isNullOrBlank()) {
@@ -1825,6 +1846,13 @@ private fun ConversationScreen(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = { replyTarget = message },
+                        modifier = Modifier.align(Alignment.Start),
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                    ) {
+                        Text(if (fa) "↩ پاسخ" else "↩ Reply", color = palette.accent, fontSize = 10.sp)
+                    }
                     val sentTime = formatMessageTime(message.createdAt)
                     if (sentTime.isNotBlank()) {
                         Text(
@@ -1844,6 +1872,26 @@ private fun ConversationScreen(
                 else "Connection issue. Existing messages are kept; retrying automatically.",
                 color = Color(0xFFFFB36B), fontSize = 10.sp
             )
+        }
+        if (replyTarget != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    .background(palette.surface, RoundedCornerShape(9.dp)).padding(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (fa) "پاسخ به پیام" else "Replying to message",
+                        color = palette.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        replyTarget!!.body.ifBlank { replyTarget!!.attachmentName ?: if (fa) "پیوست" else "Attachment" },
+                        color = Color.White, fontSize = 11.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = { replyTarget = null }) {
+                    Text(if (fa) "لغو" else "Cancel", color = palette.muted, fontSize = 10.sp)
+                }
+            }
         }
         if (selectedAttachment != null) {
             Text(if (fa) "پیوست انتخاب شده؛ با ارسال بارگذاری می‌شود." else "Attachment selected; it will upload when sent.",
@@ -1887,9 +1935,9 @@ private fun ConversationScreen(
                         val mime = details?.getOrNull()?.first
                         val name = details?.getOrNull()?.second
                         when (entry.type) {
-                            "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text, path, mime, name)
-                            "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text, path, mime, name)
-                            else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text, path, mime, name)
+                            "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text, path, mime, name, replyTarget?.id)
+                            "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text, path, mime, name, replyTarget?.id)
+                            else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text, path, mime, name, replyTarget?.id)
                         }
                     }
                     if (sent.isSuccess) {
@@ -1901,7 +1949,7 @@ private fun ConversationScreen(
                             }
                         }
                         refreshed.value?.let { rows.clear(); rows.addAll(it) }
-                        draft = ""; selectedAttachment = null; status = ""
+                        draft = ""; selectedAttachment = null; replyTarget = null; status = ""
                     } else status = sent.error.orEmpty()
                     } catch (e: Exception) {
                         status = e.message ?: if (fa) "ارسال پیوست ناموفق بود." else "Attachment send failed."
