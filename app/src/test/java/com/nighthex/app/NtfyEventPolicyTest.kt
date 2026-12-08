@@ -13,6 +13,13 @@ class NtfyEventPolicyTest {
     }
 
     @Test
+    fun notificationUsesGenericTextWithoutMessageOrSender() {
+        assertTrue(NtfyEventPolicy.NOTIFICATION_TITLE == "NIGHTHEX")
+        assertTrue(NtfyEventPolicy.NOTIFICATION_TEXT == "پیام جدید از NIGHTHEX")
+        assertFalse(NtfyEventPolicy.NOTIFICATION_TEXT.contains("event-"))
+    }
+
+    @Test
     fun notifiesForNewMessageEvent() {
         assertTrue(NtfyEventPolicy.shouldNotify("message", "event-2", "event-1"))
     }
