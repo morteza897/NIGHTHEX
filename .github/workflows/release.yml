@@ -12,6 +12,9 @@ jobs:
   signed-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Validate semantic version tag
         id: version
         env:
