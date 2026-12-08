@@ -764,4 +764,13 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun markConversationRead(token: String, conversationId: String): RepositoryResult<Boolean> {
+        val result = request(
+            "rpc/mark_conversation_read", token, "POST",
+            JSONObject().put("p_conversation_id", conversationId)
+        )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
 }
