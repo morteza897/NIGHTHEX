@@ -50,6 +50,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1980,6 +1982,7 @@ private fun ConversationScreen(
             }
         }
     }
+    val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
         val canEdit = message.senderId == userId
         val canDelete = canEdit || (isAdmin && entry.type == "main")
@@ -2033,6 +2036,14 @@ private fun ConversationScreen(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(message.body))
+                                selectedMessage = null
+                                status = if (fa) "متن پیام کپی شد." else "Message copied."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (fa) "کپی متن پیام" else "Copy message", color = Color.White) }
                         if (canDelete) {
                             TextButton(
                                 enabled = !actionLoading,
