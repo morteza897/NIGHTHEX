@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
         "Tags": "speech_balloon",
         "Content-Type": "text/plain; charset=utf-8",
       },
-      body: "پیام جدید در کانال NIGHTHEX",
+      body: "پیام جدید از نایتکس",
     });
     if (!response.ok) throw new Error(`ntfy publish failed: ${response.status}`);
   }));
