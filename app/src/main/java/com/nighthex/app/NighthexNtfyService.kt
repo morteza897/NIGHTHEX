@@ -26,6 +26,8 @@ class NighthexNtfyService : Service() {
     }
 
     @Volatile private var running = false
+    @Volatile private var listenerGeneration = 0
+    @Volatile private var activeTopic: String? = null
     @Volatile private var activeCall: okhttp3.Call? = null
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -39,8 +41,10 @@ class NighthexNtfyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val topic = intent?.getStringExtra(EXTRA_TOPIC) ?: SessionStore.readNtfyTopic(this)
-        if (topic == null || !topic.matches(Regex("nhx_[a-f0-9]{64}"))) {
+        val topic = intent?.getStringExtra(EXTRA_TOPIC)
+            ?.takeIf(NtfyEventPolicy::isValidTopic)
+            ?: SessionStore.readNtfyTopic(this)
+        if (topic == null || !NtfyEventPolicy.isValidTopic(topic)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -56,30 +60,38 @@ class NighthexNtfyService : Service() {
             startForeground(SERVICE_NOTIFICATION_ID, notification)
         }
 
-        if (!running) {
+        if (!running || activeTopic != topic) {
+            // Invalidate and cancel any previous stream before listening to a new topic.
             running = true
-            thread(name = "NIGHTHEX-ntfy-stream") { listen(topic) }
+            activeTopic = topic
+            val generation = ++listenerGeneration
+            activeCall?.cancel()
+            thread(name = "NIGHTHEX-ntfy-stream-$generation") {
+                listen(topic, generation)
+            }
         }
         return START_STICKY
     }
 
-    private fun listen(topic: String) {
+    private fun listen(topic: String, generation: Int) {
         val prefs = getSharedPreferences("nighthex_ntfy", MODE_PRIVATE)
         var since = prefs.getLong("last_event_time", 0L).takeIf { it > 0L }?.toString() ?: "now"
         var lastEventId = prefs.getString("last_event_id", null)
 
-        while (running) {
+        while (running && generation == listenerGeneration) {
+            var callForCurrentIteration: okhttp3.Call? = null
             try {
                 val request = Request.Builder()
                     .url("https://ntfy.sh/$topic/json?since=$since")
                     .header("Accept", "application/json")
                     .build()
                 val call = client.newCall(request)
+                callForCurrentIteration = call
                 activeCall = call
                 call.execute().use { response ->
                     if (!response.isSuccessful) throw IllegalStateException("ntfy HTTP ${response.code}")
                     val source = response.body?.source() ?: throw IllegalStateException("Empty ntfy stream")
-                    while (running && !source.exhausted()) {
+                    while (running && generation == listenerGeneration && !source.exhausted()) {
                         val line = source.readUtf8Line() ?: break
                         if (line.isBlank()) continue
                         val event = runCatching { JSONObject(line) }.getOrNull() ?: continue
@@ -99,11 +111,11 @@ class NighthexNtfyService : Service() {
                     }
                 }
             } catch (_: Exception) {
-                if (running) {
+                if (running && generation == listenerGeneration) {
                     try { Thread.sleep(5000L) } catch (_: InterruptedException) { }
                 }
             } finally {
-                activeCall = null
+                if (activeCall === callForCurrentIteration) activeCall = null
             }
         }
     }
@@ -158,6 +170,8 @@ class NighthexNtfyService : Service() {
 
     override fun onDestroy() {
         running = false
+        listenerGeneration++
+        activeTopic = null
         activeCall?.cancel()
         super.onDestroy()
     }
