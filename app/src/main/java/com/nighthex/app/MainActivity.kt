@@ -587,6 +587,7 @@ private fun MessagingShell(
                     fa = fa,
                     palette = palette,
                     accessToken = accessToken,
+                    currentUserId = userId,
                     onOpenItem = { item ->
                         openedEntry = InboxEntry(item.id, item.title, item.preview,
                             if (item.type == "channel") "▤" else "●",
@@ -953,6 +954,7 @@ private fun InboxScreen(
     fa: Boolean,
     palette: NightTheme,
     accessToken: String,
+    currentUserId: String,
     onOpenItem: (InboxItem) -> Unit,
     onOpenSaved: () -> Unit,
     onOpenChannel: () -> Unit
@@ -962,7 +964,20 @@ private fun InboxScreen(
     var inboxError by remember { mutableStateOf("") }
     var inboxLoading by remember { mutableStateOf(true) }
     var inboxRetry by remember { mutableIntStateOf(0) }
+    var members by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
+    var membersLoading by remember { mutableStateOf(true) }
+    var memberChatError by remember { mutableStateOf("") }
+    var openingMemberId by remember { mutableStateOf<String?>(null) }
     val inboxScope = rememberCoroutineScope()
+    LaunchedEffect(accessToken) {
+        membersLoading = true
+        val directory = withContext(Dispatchers.IO) {
+            MessagingRepository.loadChannelMembers(accessToken)
+        }
+        members = directory.value.orEmpty().filterNot { it.userId == currentUserId }
+        if (directory.error != null) memberChatError = directory.error
+        membersLoading = false
+    }
     LaunchedEffect(accessToken, inboxRetry) {
         if (accessToken.isNotBlank()) {
             inboxLoading = remoteItems.isEmpty()
@@ -1064,6 +1079,87 @@ private fun InboxScreen(
                     fontSize = 10.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
+            }
+            item {
+                Text(
+                    if (fa) "گفت‌وگوی خصوصی با اعضا" else "Private chats with members",
+                    color = palette.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)
+                )
+            }
+            if (membersLoading) {
+                item {
+                    Text(if (fa) "در حال دریافت فهرست اعضا…" else "Loading members…",
+                        color = palette.muted, fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                }
+            } else if (members.isEmpty()) {
+                item {
+                    Text(
+                        if (fa) "عضوی برای شروع گفت‌وگوی خصوصی پیدا نشد." else "No members available for a private chat.",
+                        color = palette.muted, fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
+                }
+            } else {
+                items(members, key = { "member-${it.userId}" }) { member ->
+                    val displayName = member.displayName.ifBlank {
+                        member.username.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                            .background(palette.surface, RoundedCornerShape(13.dp))
+                            .clickable(enabled = openingMemberId == null) {
+                                inboxScope.launch {
+                                    openingMemberId = member.userId
+                                    memberChatError = ""
+                                    val created = withContext(Dispatchers.IO) {
+                                        MessagingRepository.createDirectConversation(accessToken, member.username)
+                                    }
+                                    val conversationId = created.value
+                                    if (!conversationId.isNullOrBlank()) {
+                                        onOpenItem(InboxItem(
+                                            type = "conversation",
+                                            id = conversationId,
+                                            title = displayName,
+                                            preview = "",
+                                            lastActivity = "",
+                                            isPrivate = true
+                                        ))
+                                    } else {
+                                        memberChatError = created.error ?: if (fa) "گفت‌وگو باز نشد." else "Could not open chat."
+                                    }
+                                    openingMemberId = null
+                                }
+                            }
+                            .padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(42.dp).background(palette.card, RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Person, contentDescription = null,
+                                tint = palette.accent, modifier = Modifier.size(22.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(displayName, color = Color.White, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(if (member.username.isNotBlank()) "@${member.username}" else "",
+                                color = palette.muted, fontSize = 10.sp, maxLines = 1)
+                        }
+                        if (openingMemberId == member.userId) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = palette.accent, strokeWidth = 2.dp)
+                        } else {
+                            Text(if (fa) "پیام" else "Chat", color = palette.accent, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            if (memberChatError.isNotBlank()) item {
+                Text(memberChatError, color = Color(0xFFFF8A80), fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
         }
     }
