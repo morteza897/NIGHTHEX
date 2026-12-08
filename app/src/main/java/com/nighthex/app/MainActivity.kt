@@ -28,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1653,8 +1654,8 @@ private fun ConversationScreen(
     LaunchedEffect(rows.size) {
         if (rows.isNotEmpty()) {
             delay(80)
-            val lastItemIndex = messageListState.layoutInfo.totalItemsCount - 1
-            if (lastItemIndex >= 0) messageListState.animateScrollToItem(lastItemIndex)
+            val lastItemIndex = (messageListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            messageListState.animateScrollToItem(lastItemIndex)
         }
     }
     LaunchedEffect(accessToken, senderIdsKey) {
