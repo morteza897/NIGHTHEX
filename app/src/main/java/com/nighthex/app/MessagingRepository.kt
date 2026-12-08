@@ -734,62 +734,39 @@ object MessagingRepository {
         messageId: String,
         userId: String
     ): RepositoryResult<Boolean> {
-        val table = if (itemType == "channel" || itemType == "main") "channel_posts" else "messages"
-
-        // Read the attachment before soft-deleting the row so the object path is not lost.
-        val existing = request(
-            "$table?id=eq.${encoded(messageId)}&select=attachment_path",
-            token
-        )
-        val existingRaw = existing.value ?: return RepositoryResult(error = existing.error)
-        val attachmentPath = try {
-            val rows = JSONArray(existingRaw)
-            if (rows.length() == 0) null
-            else rows.getJSONObject(0).optString("attachment_path")
-                .takeIf { it.isNotBlank() && it != "null" }
-        } catch (_: Exception) {
-            return RepositoryResult(error = "Message attachment could not be read.")
-        }
-
-        val result = request(
-            "$table?id=eq.${encoded(messageId)}",
-            token,
-            "PATCH",
-            JSONObject().put("deleted_at", java.time.Instant.now().toString()),
-            "return=minimal"
-        )
-        if (!result.isSuccess) return RepositoryResult(error = result.error)
-        if (attachmentPath == null) return RepositoryResult(value = true)
-
-        // Chat uploads are flat objects named with the uploader UUID prefix.
-        // Never attempt to delete another member's object from the client.
-        if (userId.isBlank() || !attachmentPath.startsWith("${userId}_") ||
-            !attachmentPath.matches(Regex("^[0-9a-fA-F-]{36}_[A-Za-z0-9._-]{1,200}$"))) {
-            return RepositoryResult(error = "Message was removed, but its attachment belongs to another account and needs server-side cleanup.")
-        }
-
-        var storageConnection: HttpURLConnection? = null
+        var conn: HttpURLConnection? = null
         return try {
-            storageConnection = URL("${SupabaseConfig.URL}/storage/v1/object/nighthex-chat-media")
+            conn = URL("${SupabaseConfig.URL}/functions/v1/nighthex-delete-message")
                 .openConnection() as HttpURLConnection
-            storageConnection.requestMethod = "DELETE"
-            storageConnection.connectTimeout = 15000
-            storageConnection.readTimeout = 30000
-            storageConnection.doOutput = true
-            storageConnection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-            storageConnection.setRequestProperty("Authorization", "Bearer $token")
-            storageConnection.setRequestProperty("Content-Type", "application/json")
-            val payload = JSONObject().put("prefixes", JSONArray().put(attachmentPath))
-            storageConnection.outputStream.use {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 45000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            val payload = JSONObject()
+                .put("itemType", itemType)
+                .put("messageId", messageId)
+            conn.outputStream.use {
                 it.write(payload.toString().toByteArray(Charsets.UTF_8))
             }
-            val code = storageConnection.responseCode
-            if (code in 200..299) RepositoryResult(value = true)
-            else RepositoryResult(error = "Message was removed, but attachment deletion failed ($code).")
+            val code = conn.responseCode
+            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code in 200..299) {
+                val result = JSONObject(response)
+                if (result.optBoolean("ok")) RepositoryResult(value = true)
+                else RepositoryResult(error = "Message deletion was not confirmed.")
+            } else {
+                val detail = runCatching { JSONObject(response).optString("error") }.getOrNull()
+                RepositoryResult(error = detail?.takeIf { it.isNotBlank() }
+                    ?: "Message deletion failed ($code).")
+            }
         } catch (e: Exception) {
-            RepositoryResult(error = "Message was removed, but attachment deletion failed: ${e.message ?: "network error"}")
+            RepositoryResult(error = e.message ?: "Message deletion failed.")
         } finally {
-            storageConnection?.disconnect()
+            conn?.disconnect()
         }
     }
 
