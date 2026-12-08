@@ -1618,8 +1618,14 @@ private fun ConversationScreen(
             status = result.error.orEmpty()
             messagesLoading = false
             while (true) {
-                if (entry.type == "main") {
-                    withContext(Dispatchers.IO) { MessagingRepository.markNighthexRead(accessToken) }
+                when (entry.type) {
+                    "main" -> withContext(Dispatchers.IO) {
+                        MessagingRepository.markNighthexRead(accessToken)
+                    }
+                    "channel" -> Unit
+                    else -> withContext(Dispatchers.IO) {
+                        MessagingRepository.markConversationRead(accessToken, entry.id)
+                    }
                 }
                 delay(7000)
                 val refreshed = withContext(Dispatchers.IO) {
