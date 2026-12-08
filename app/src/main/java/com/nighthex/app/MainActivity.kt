@@ -1592,6 +1592,7 @@ private fun ConversationScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageAction by remember { mutableStateOf("menu") }
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var messageReactions by remember { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
@@ -1600,6 +1601,7 @@ private fun ConversationScreen(
     var messagesRetry by remember { mutableIntStateOf(0) }
     var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
     val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
+    val messageIdsKey = rows.map { it.id }.filter { it.isNotBlank() }.joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
     var channelDetailsLoading by remember { mutableStateOf(false) }
     var channelDetailsError by remember { mutableStateOf("") }
@@ -1652,6 +1654,14 @@ private fun ConversationScreen(
             }
             result.value?.let { senderProfiles = it }
         }
+    }
+    LaunchedEffect(accessToken, entry.type, messageIdsKey) {
+        if (accessToken.isNotBlank() && messageIdsKey.isNotBlank()) {
+            val result = withContext(Dispatchers.IO) {
+                MessagingRepository.loadMessageReactions(accessToken, entry.type, messageIdsKey.split(","), userId)
+            }
+            result.value?.let { messageReactions = it }
+        } else messageReactions = emptyMap()
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
@@ -1857,6 +1867,19 @@ private fun ConversationScreen(
                             modifier = Modifier.align(Alignment.End).padding(top = 6.dp)
                         )
                     }
+                    val reactions = messageReactions[message.id].orEmpty()
+                    if (reactions.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.End) {
+                            reactions.forEach { reaction ->
+                                Text(
+                                    "${reaction.emoji} ${reaction.count}",
+                                    color = if (reaction.reactedByMe) palette.accent else Color(0xFFD7DFEA),
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(start = 7.dp)
+                                )
+                            }
+                        }
+                    }
                 }
                 }
             }
@@ -1966,12 +1989,42 @@ private fun ConversationScreen(
                 Text(
                     when (selectedMessageAction) {
                         "edit" -> if (fa) "ویرایش پیام" else "Edit message"
+                        "react" -> if (fa) "واکنش به پیام" else "React to message"
                         else -> if (fa) "گزینه‌های پیام" else "Message options"
                     }
                 )
             },
             text = {
-                if (selectedMessageAction == "edit") {
+                if (selectedMessageAction == "react") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉").chunked(4).forEach { group ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                group.forEach { emoji ->
+                                    TextButton(
+                                        enabled = !actionLoading,
+                                        onClick = {
+                                            actionLoading = true
+                                            scope.launch {
+                                                val changed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.toggleMessageReaction(accessToken, entry.type, message.id, userId, emoji)
+                                                }
+                                                if (changed.isSuccess) {
+                                                    val refreshed = withContext(Dispatchers.IO) {
+                                                        MessagingRepository.loadMessageReactions(accessToken, entry.type, rows.map { it.id }, userId)
+                                                    }
+                                                    refreshed.value?.let { messageReactions = it }
+                                                    selectedMessage = null
+                                                    status = ""
+                                                } else status = changed.error.orEmpty()
+                                                actionLoading = false
+                                            }
+                                        }
+                                    ) { Text(emoji, fontSize = 21.sp) }
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedMessageAction == "edit") {
                     OutlinedTextField(
                         value = editDraft,
                         onValueChange = { editDraft = it.take(4000) },
@@ -2014,6 +2067,10 @@ private fun ConversationScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (fa) "پاسخ به پیام" else "Reply to message", color = Color.White) }
+                        TextButton(
+                            onClick = { selectedMessageAction = "react" },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (fa) "واکنش با ایموجی" else "React with emoji", color = Color.White) }
                     }
                 }
             },
