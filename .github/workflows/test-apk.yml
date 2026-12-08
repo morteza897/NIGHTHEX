@@ -1,13 +1,5 @@
-name: NIGHTHEX test APK
+name: NIGHTHEX test APK (manual only)
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/test-apk.yml"
-      - "app/src/main/java/**/*.kt"
-      - "app/build.gradle*"
-      - "build.gradle*"
-      - "settings.gradle*"
   workflow_dispatch:
 
 permissions:
