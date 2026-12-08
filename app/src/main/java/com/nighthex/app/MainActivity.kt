@@ -1145,6 +1145,18 @@ private fun formatChannelCreatedAt(value: String): String {
     }
 }
 
+private fun formatMessageTime(value: String): String {
+    if (value.isBlank()) return ""
+    return try {
+        val instant = java.time.Instant.parse(value)
+        java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            .withZone(java.time.ZoneId.systemDefault())
+            .format(instant)
+    } catch (_: Exception) {
+        ""
+    }
+}
+
 private fun formatInboxTimestamp(value: String?): String {
     if (value.isNullOrBlank()) return ""
     return try {
@@ -1653,7 +1665,7 @@ private fun ConversationScreen(
                 Column(
                     Modifier.fillMaxWidth(0.88f)
                         .background(
-                            if (isOwnMessage) Color(0xFF123B66) else palette.surface,
+                            if (isOwnMessage) Color(0xFF164F85) else palette.card,
                             RoundedCornerShape(12.dp)
                         )
                         .clickable(enabled = isOwnMessage || (isAdmin && entry.type == "main")) {
@@ -1702,6 +1714,15 @@ private fun ConversationScreen(
                                     color = palette.accent, maxLines = 2)
                             }
                         }
+                    }
+                    val sentTime = formatMessageTime(message.createdAt)
+                    if (sentTime.isNotBlank()) {
+                        Text(
+                            sentTime,
+                            color = Color(0xFFB7C7DA),
+                            fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.End).padding(top = 6.dp)
+                        )
                     }
                 }
                 }
