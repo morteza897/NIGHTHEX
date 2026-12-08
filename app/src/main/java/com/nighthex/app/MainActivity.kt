@@ -584,6 +584,18 @@ private fun MessagingShell(
                     accessToken = accessToken,
                     userId = userId,
                     isAdmin = isAdmin,
+                    onSaveMessage = { message ->
+                        val savedText = message.body.trim().ifBlank {
+                            message.attachmentName?.let { "📎 $it" }
+                                ?: if (fa) "پیام بدون متن" else "Empty message"
+                        }
+                        val next = savedMessages.toList() + savedText
+                        val persisted = withContext(Dispatchers.IO) {
+                            SavedMessagesStore.save(context, userId, next)
+                        }
+                        if (persisted) savedMessages.add(savedText)
+                        persisted
+                    },
                     onBack = { openedEntry = null }
                 )
                 selectedTab == 0 -> InboxScreen(
@@ -1586,6 +1598,7 @@ private fun ConversationScreen(
     accessToken: String,
     userId: String,
     isAdmin: Boolean,
+    onSaveMessage: suspend (ChatMessage) -> Boolean,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -2053,6 +2066,23 @@ private fun ConversationScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (fa) "کپی" else "Copy", color = Color.White) }
+                        TextButton(
+                            enabled = !actionLoading,
+                            onClick = {
+                                actionLoading = true
+                                scope.launch {
+                                    val saved = onSaveMessage(message)
+                                    if (saved) {
+                                        selectedMessage = null
+                                        status = if (fa) "پیام در پیام‌های ذخیره‌شده قرار گرفت." else "Message saved to Saved Messages."
+                                    } else {
+                                        status = if (fa) "ذخیره پیام انجام نشد؛ فضای دستگاه را بررسی کن." else "Could not save the message. Check device storage."
+                                    }
+                                    actionLoading = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (fa) "ذخیره در پیام‌های ذخیره‌شده" else "Save to Saved Messages", color = palette.accent) }
                         if (canDelete) {
                             TextButton(
                                 enabled = !actionLoading,
