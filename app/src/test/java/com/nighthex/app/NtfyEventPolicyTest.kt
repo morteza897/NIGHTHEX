@@ -6,6 +6,13 @@ import org.junit.Test
 
 class NtfyEventPolicyTest {
     @Test
+    fun acceptsOnlyGeneratedNtfyTopics() {
+        assertTrue(NtfyEventPolicy.isValidTopic("nhx_" + "a".repeat(64)))
+        assertFalse(NtfyEventPolicy.isValidTopic("nhx_invalid"))
+        assertFalse(NtfyEventPolicy.isValidTopic(""))
+    }
+
+    @Test
     fun notifiesForNewMessageEvent() {
         assertTrue(NtfyEventPolicy.shouldNotify("message", "event-2", "event-1"))
     }
