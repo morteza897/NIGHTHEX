@@ -1590,6 +1590,7 @@ private fun ConversationScreen(
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var selectedMessageAction by remember { mutableStateOf("menu") }
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
@@ -1779,8 +1780,9 @@ private fun ConversationScreen(
                             if (isOwnMessage) Color(0xFF164F85) else palette.card,
                             RoundedCornerShape(12.dp)
                         )
-                        .clickable(enabled = isOwnMessage || (isAdmin && entry.type == "main")) {
+                        .clickable {
                             selectedMessage = message
+                            selectedMessageAction = "menu"
                             editDraft = message.body
                         }.padding(13.dp)
                 ) {
@@ -1845,13 +1847,6 @@ private fun ConversationScreen(
                                     color = palette.accent, maxLines = 2)
                             }
                         }
-                    }
-                    TextButton(
-                        onClick = { replyTarget = message },
-                        modifier = Modifier.align(Alignment.Start),
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
-                    ) {
-                        Text(if (fa) "↩ پاسخ" else "↩ Reply", color = palette.accent, fontSize = 10.sp)
                     }
                     val sentTime = formatMessageTime(message.createdAt)
                     if (sentTime.isNotBlank()) {
@@ -1963,19 +1958,67 @@ private fun ConversationScreen(
         }
     }
     selectedMessage?.let { message ->
+        val canEdit = message.senderId == userId
+        val canDelete = canEdit || (isAdmin && entry.type == "main")
         AlertDialog(
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
-            title = { Text(if (message.senderId == userId) { if (fa) "مدیریت پیام خودت" else "Manage your message" } else { if (fa) "مدیریت پیام عضو" else "Moderate member message" }) },
-            text = {
-                OutlinedTextField(
-                    value = editDraft,
-                    onValueChange = { editDraft = it.take(4000) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (fa) "ویرایش پیام" else "Edit message") }
+            title = {
+                Text(
+                    when (selectedMessageAction) {
+                        "edit" -> if (fa) "ویرایش پیام" else "Edit message"
+                        else -> if (fa) "گزینه‌های پیام" else "Message options"
+                    }
                 )
             },
+            text = {
+                if (selectedMessageAction == "edit") {
+                    OutlinedTextField(
+                        value = editDraft,
+                        onValueChange = { editDraft = it.take(4000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (fa) "متن پیام" else "Message text") }
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (canDelete) {
+                            TextButton(
+                                enabled = !actionLoading,
+                                onClick = {
+                                    actionLoading = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            if (canEdit) MessagingRepository.deleteMessage(accessToken, entry.type, message.id)
+                                            else MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
+                                        }
+                                        if (result.isSuccess) {
+                                            rows.removeAll { it.id == message.id }
+                                            selectedMessage = null
+                                            status = ""
+                                        } else status = result.error.orEmpty()
+                                        actionLoading = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (fa) "حذف پیام" else "Delete message", color = Color(0xFFFF7777)) }
+                        }
+                        if (canEdit) {
+                            TextButton(
+                                onClick = { selectedMessageAction = "edit"; editDraft = message.body },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (fa) "ویرایش پیام" else "Edit message", color = Color.White) }
+                        }
+                        TextButton(
+                            onClick = {
+                                replyTarget = message
+                                selectedMessage = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (fa) "پاسخ به پیام" else "Reply to message", color = Color.White) }
+                    }
+                }
+            },
             confirmButton = {
-                if (message.senderId == userId) {
+                if (selectedMessageAction == "edit") {
                     TextButton(
                         enabled = !actionLoading && editDraft.trim().isNotEmpty(),
                         onClick = {
@@ -1994,6 +2037,7 @@ private fun ConversationScreen(
                                     }
                                     refreshed.value?.let { rows.clear(); rows.addAll(it) }
                                     selectedMessage = null
+                                    selectedMessageAction = "menu"
                                     status = ""
                                 } else status = result.error.orEmpty()
                                 actionLoading = false
@@ -2007,32 +2051,9 @@ private fun ConversationScreen(
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(
-                        enabled = !actionLoading,
-                        onClick = {
-                            actionLoading = true
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    if (message.senderId == userId) {
-                                    MessagingRepository.deleteMessage(accessToken, entry.type, message.id)
-                                } else if (isAdmin && entry.type == "main") {
-                                    MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
-                                } else {
-                                    RepositoryResult(error = "Not authorized to delete this message.")
-                                }
-                                }
-                                if (result.isSuccess) {
-                                    rows.removeAll { it.id == message.id }
-                                    selectedMessage = null
-                                    status = ""
-                                } else status = result.error.orEmpty()
-                                actionLoading = false
-                            }
-                        }
-                    ) { Text(if (message.senderId == userId) { if (fa) "حذف" else "Delete" } else { if (fa) "حذف پیام عضو" else "Delete member message" }, color = Color(0xFFFF7777)) }
-                    TextButton(onClick = { selectedMessage = null }, enabled = !actionLoading) {
-                        Text(if (fa) "لغو" else "Cancel")
+                if (selectedMessageAction == "edit") {
+                    TextButton(onClick = { selectedMessageAction = "menu" }, enabled = !actionLoading) {
+                        Text(if (fa) "بازگشت" else "Back")
                     }
                 }
             }
