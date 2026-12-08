@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
 import android.content.Intent
+import android.app.DownloadManager
+import android.os.Environment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1627,6 +1629,81 @@ private fun ConversationScreen(
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
     val context = LocalContext.current
+    var pendingDownload by remember { mutableStateOf<ChatMessage?>(null) }
+    val downloadPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val target = pendingDownload
+        pendingDownload = null
+        if (granted && target != null) scope.launch {
+            val attachmentPath = target.attachmentPath
+            if (attachmentPath.isNullOrBlank()) return@launch
+            status = if (fa) "در حال آماده‌سازی دانلود..." else "Preparing download..."
+            val signed = withContext(Dispatchers.IO) {
+                MessagingRepository.createChatAttachmentSignedUrl(accessToken, attachmentPath)
+            }
+            val url = signed.value
+            if (url == null) {
+                status = signed.error.orEmpty()
+            } else {
+                runCatching {
+                    val rawName = target.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_attachment"
+                    val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                        .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_attachment" }
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle(safeName)
+                        .setDescription(if (fa) "دانلود پیوست از NIGHTHEX" else "Downloading attachment from NIGHTHEX")
+                        .setMimeType(target.attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                    val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
+                    manager.enqueue(request)
+                }.onSuccess {
+                    status = if (fa) "دانلود شروع شد؛ فایل در پوشه Downloads ذخیره می‌شود." else "Download started; the file will be saved in Downloads."
+                }.onFailure {
+                    status = it.message ?: if (fa) "شروع دانلود ناموفق بود." else "Could not start download."
+                }
+            }
+        } else if (!granted) {
+            status = if (fa) "اجازهٔ ذخیره فایل داده نشد." else "Storage permission was not granted."
+        }
+    }
+    fun downloadAttachment(message: ChatMessage) {
+        pendingDownload = message
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            downloadPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            scope.launch {
+                val target = pendingDownload ?: return@launch
+                val attachmentPath = target.attachmentPath ?: return@launch
+                status = if (fa) "در حال آماده‌سازی دانلود..." else "Preparing download..."
+                val signed = withContext(Dispatchers.IO) {
+                    MessagingRepository.createChatAttachmentSignedUrl(accessToken, attachmentPath)
+                }
+                val url = signed.value
+                if (url == null) status = signed.error.orEmpty()
+                else runCatching {
+                    val rawName = target.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_attachment"
+                    val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                        .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_attachment" }
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle(safeName)
+                        .setDescription(if (fa) "دانلود پیوست از NIGHTHEX" else "Downloading attachment from NIGHTHEX")
+                        .setMimeType(target.attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                    val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
+                    manager.enqueue(request)
+                }.onSuccess {
+                    status = if (fa) "دانلود شروع شد؛ فایل در پوشه Downloads ذخیره می‌شود." else "Download started; the file will be saved in Downloads."
+                }.onFailure {
+                    status = it.message ?: if (fa) "شروع دانلود ناموفق بود." else "Could not start download."
+                }
+            }
+        }
+    }
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var showCameraOptions by remember { mutableStateOf(false) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
@@ -1949,6 +2026,10 @@ private fun ConversationScreen(
                                 Text("↗  ${message.attachmentName ?: if (fa) "پیوست" else "Attachment"}",
                                     color = palette.accent, maxLines = 2)
                             }
+                        }
+                        TextButton(onClick = { downloadAttachment(message) }) {
+                            Text(if (fa) "⬇ دانلود در پوشه Downloads" else "⬇ Download to Downloads",
+                                color = palette.accent, fontSize = 11.sp)
                         }
                     }
                     val sentTime = formatMessageTime(message.createdAt)
