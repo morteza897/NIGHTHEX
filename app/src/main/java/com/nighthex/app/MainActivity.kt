@@ -1589,6 +1589,7 @@ private fun ConversationScreen(
 ) {
     val scope = rememberCoroutineScope()
     val rows = remember(entry.id) { mutableStateListOf<ChatMessage>() }
+    val messageListState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -1647,6 +1648,13 @@ private fun ConversationScreen(
         } else {
             messagesLoading = false
             status = if (fa) "نشست ورود معتبر نیست." else "The sign-in session is unavailable."
+        }
+    }
+    LaunchedEffect(rows.size) {
+        if (rows.isNotEmpty()) {
+            delay(80)
+            val lastItemIndex = messageListState.layoutInfo.totalItemsCount - 1
+            if (lastItemIndex >= 0) messageListState.animateScrollToItem(lastItemIndex)
         }
     }
     LaunchedEffect(accessToken, senderIdsKey) {
@@ -1756,7 +1764,7 @@ private fun ConversationScreen(
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (messagesLoading && rows.isEmpty()) {
                 item { LoadingStatePanel(fa, palette, if (fa) "در حال دریافت گفتگو…" else "Loading conversation…") }
             } else if (rows.isEmpty() && status.isNotBlank()) {
