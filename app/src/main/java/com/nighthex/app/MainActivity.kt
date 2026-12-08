@@ -1629,78 +1629,67 @@ private fun ConversationScreen(
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
     val context = LocalContext.current
+    var transferProgress by remember { mutableFloatStateOf(0f) }
+    var transferMessageId by remember { mutableStateOf<String?>(null) }
+    var transferKind by remember { mutableStateOf("") }
+    var transferActive by remember { mutableStateOf(false) }
     var pendingDownload by remember { mutableStateOf<ChatMessage?>(null) }
-    val downloadPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    val downloadPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val target = pendingDownload
         pendingDownload = null
-        if (granted && target != null) scope.launch {
-            val attachmentPath = target.attachmentPath
-            if (attachmentPath.isNullOrBlank()) return@launch
-            status = if (fa) "در حال آماده‌سازی دانلود..." else "Preparing download..."
-            val signed = withContext(Dispatchers.IO) {
-                MessagingRepository.createChatAttachmentSignedUrl(accessToken, attachmentPath)
-            }
-            val url = signed.value
-            if (url == null) {
-                status = signed.error.orEmpty()
-            } else {
-                runCatching {
-                    val rawName = target.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_attachment"
-                    val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
-                        .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_attachment" }
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle(safeName)
-                        .setDescription(if (fa) "دانلود پیوست از NIGHTHEX" else "Downloading attachment from NIGHTHEX")
-                        .setMimeType(target.attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-                    val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
-                    manager.enqueue(request)
-                }.onSuccess {
-                    status = if (fa) "دانلود شروع شد؛ فایل در پوشه Downloads ذخیره می‌شود." else "Download started; the file will be saved in Downloads."
-                }.onFailure {
-                    status = it.message ?: if (fa) "شروع دانلود ناموفق بود." else "Could not start download."
-                }
-            }
-        } else if (!granted) {
-            status = if (fa) "اجازهٔ ذخیره فایل داده نشد." else "Storage permission was not granted."
-        }
+        if (granted && target != null) downloadAttachment(target)
+        else if (!granted) status = if (fa) "اجازهٔ ذخیره فایل داده نشد." else "Storage permission was not granted."
     }
     fun downloadAttachment(message: ChatMessage) {
-        pendingDownload = message
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
-            downloadPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else {
-            scope.launch {
-                val target = pendingDownload ?: return@launch
-                val attachmentPath = target.attachmentPath ?: return@launch
-                status = if (fa) "در حال آماده‌سازی دانلود..." else "Preparing download..."
-                val signed = withContext(Dispatchers.IO) {
-                    MessagingRepository.createChatAttachmentSignedUrl(accessToken, attachmentPath)
+        val path = message.attachmentPath ?: return
+        if (transferActive) return
+        scope.launch {
+            transferActive = true
+            transferKind = "download"
+            transferMessageId = message.id
+            transferProgress = 0f
+            status = if (fa) "در حال آماده‌سازی دانلود..." else "Preparing download..."
+            try {
+                val signed = withContext(Dispatchers.IO) { MessagingRepository.createChatAttachmentSignedUrl(accessToken, path) }
+                val url = signed.value ?: error(signed.error ?: "Could not create download link.")
+                val rawName = message.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_attachment"
+                val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                    .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_attachment" }
+                val request = DownloadManager.Request(Uri.parse(url)).setTitle(safeName)
+                    .setDescription(if (fa) "دانلود پیوست از NIGHTHEX" else "Downloading attachment from NIGHTHEX")
+                    .setMimeType(message.attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
+                val id = manager.enqueue(request)
+                var finished = false
+                while (!finished) {
+                    val state = withContext(Dispatchers.IO) {
+                        manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                            if (!cursor.moveToFirst()) null else Triple(
+                                cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                                cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            )
+                        }
+                    } ?: error(if (fa) "وضعیت دانلود پیدا نشد." else "Download status unavailable.")
+                    if (state.second > 0L) transferProgress = (state.first.toFloat() / state.second).coerceIn(0f, 1f)
+                    when (state.third) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            transferProgress = 1f
+                            status = if (fa) "دانلود کامل شد؛ در پوشه Downloads ذخیره شد." else "Download complete; saved in Downloads."
+                            finished = true
+                        }
+                        DownloadManager.STATUS_FAILED -> error(if (fa) "دانلود ناموفق بود؛ اتصال یا فضای خالی را بررسی کن." else "Download failed. Check connection and free space.")
+                    }
+                    if (!finished) delay(250)
                 }
-                val url = signed.value
-                if (url == null) status = signed.error.orEmpty()
-                else runCatching {
-                    val rawName = target.attachmentName?.takeIf { it.isNotBlank() } ?: "NIGHTHEX_attachment"
-                    val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
-                        .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "NIGHTHEX_attachment" }
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle(safeName)
-                        .setDescription(if (fa) "دانلود پیوست از NIGHTHEX" else "Downloading attachment from NIGHTHEX")
-                        .setMimeType(target.attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-                    val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
-                    manager.enqueue(request)
-                }.onSuccess {
-                    status = if (fa) "دانلود شروع شد؛ فایل در پوشه Downloads ذخیره می‌شود." else "Download started; the file will be saved in Downloads."
-                }.onFailure {
-                    status = it.message ?: if (fa) "شروع دانلود ناموفق بود." else "Could not start download."
-                }
+            } catch (e: Exception) {
+                status = e.message ?: if (fa) "دانلود ناموفق بود." else "Download failed."
+            } finally {
+                transferActive = false
+                transferKind = ""
+                transferMessageId = null
             }
         }
     }
@@ -1978,9 +1967,17 @@ private fun ConversationScreen(
                                 .addHeader("Authorization", "Bearer $accessToken")
                                 .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
                                 .crossfade(true).build()
-                            AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(top = 8.dp))
+                            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                AsyncImage(model = imageRequest, contentDescription = message.attachmentName,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
+                                if (transferActive && transferMessageId == message.id && transferKind == "download") {
+                                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC050912)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                                        Text("${(transferProgress * 100).toInt()}%", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                                    }
+                                }
+                            }
                         } else if (mime.startsWith("video/")) {
                             val videoSourceKey = "$attachmentPath|$accessToken"
                             val videoUrl = MessagingRepository.authenticatedAttachmentUrl(attachmentPath)
@@ -1988,8 +1985,9 @@ private fun ConversationScreen(
                                 "apikey" to SupabaseConfig.PUBLISHABLE_KEY,
                                 "Authorization" to "Bearer $accessToken"
                             )
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(top = 8.dp)) {
                             AndroidView(
-                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(top = 8.dp),
+                                modifier = Modifier.fillMaxSize(),
                                 factory = { viewContext ->
                                     VideoView(viewContext).apply {
                                         val controller = MediaController(viewContext)
@@ -2008,6 +2006,13 @@ private fun ConversationScreen(
                                     }
                                 }
                             )
+                            if (transferActive && transferMessageId == message.id && transferKind == "download") {
+                                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC050912)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                                    Text("${(transferProgress * 100).toInt()}%", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                                }
+                            }
+                            }
                         } else {
                             TextButton(onClick = {
                                 scope.launch {
@@ -2089,6 +2094,10 @@ private fun ConversationScreen(
             Text(if (fa) "پیوست انتخاب شده؛ با ارسال بارگذاری می‌شود." else "Attachment selected; it will upload when sent.",
                 color = palette.accent, fontSize = 11.sp)
         }
+        if (attachmentBusy && transferKind == "upload") {
+            LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
+            Text("${(transferProgress * 100).toInt()}%", color = palette.muted, fontSize = 9.sp, modifier = Modifier.align(Alignment.End))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 enabled = !attachmentBusy,
@@ -2117,12 +2126,18 @@ private fun ConversationScreen(
                             Triple(mime, name, length)
                         }
                     } else null
+                    transferActive = uri != null
+                    transferKind = "upload"
+                    transferProgress = 0f
                     val uploaded = if (uri != null && details?.isSuccess == true) withContext(Dispatchers.IO) {
                         val (mime, name, length) = details.getOrThrow()
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: error("فایل قابل خواندن نیست.")
-                        MessagingRepository.uploadChatAttachment(accessToken, userId, input, length, mime, name)
+                        val input = context.contentResolver.openInputStream(uri) ?: error("فایل قابل خواندن نیست.")
+                        MessagingRepository.uploadChatAttachment(accessToken, userId, input, length, mime, name) { sentBytes, totalBytes ->
+                            if (totalBytes > 0L) transferProgress = (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                        }
                     } else null
+                    transferActive = false
+                    transferKind = ""
                     val sent = if (uri != null && uploaded?.isSuccess != true) {
                         RepositoryResult<Boolean>(error = uploaded?.error ?: details?.exceptionOrNull()?.message ?: "Upload failed.")
                     } else withContext(Dispatchers.IO) {
