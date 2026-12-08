@@ -119,7 +119,7 @@ class NighthexNtfyService : Service() {
         val notification = NotificationCompat.Builder(this, MESSAGE_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle("NIGHTHEX")
-            .setContentText("پیام جدید از نایتکس")
+            .setContentText("پیام جدید از NIGHTHEX")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pending)
