@@ -29,7 +29,8 @@ data class ChatMessage(
     val createdAt: String,
     val attachmentPath: String? = null,
     val attachmentMime: String? = null,
-    val attachmentName: String? = null
+    val attachmentName: String? = null,
+    val replyToMessageId: String? = null
 )
 
 data class ChatSenderProfile(
@@ -400,18 +401,19 @@ object MessagingRepository {
         body: String,
         attachmentPath: String? = null,
         attachmentMime: String? = null,
-        attachmentName: String? = null
+        attachmentName: String? = null,
+        replyToMessageId: String? = null
     ): RepositoryResult<Boolean> {
         val channel = mainChannelId(token)
         val id = channel.value ?: return RepositoryResult(error = channel.error)
-        return sendChannelPost(token, id, authorId, body, attachmentPath, attachmentMime, attachmentName)
+        return sendChannelPost(token, id, authorId, body, attachmentPath, attachmentMime, attachmentName, replyToMessageId)
     }
 
     fun loadConversationMessages(token: String, conversationId: String): RepositoryResult<List<ChatMessage>> =
-        loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at,attachment_path,attachment_mime,attachment_name&order=created_at.asc", token)
+        loadMessages("messages?conversation_id=eq.${encoded(conversationId)}&deleted_at=is.null&select=id,sender_id,body,created_at,attachment_path,attachment_mime,attachment_name,reply_to_message_id&order=created_at.asc", token)
 
     fun loadChannelPosts(token: String, channelId: String): RepositoryResult<List<ChatMessage>> =
-        loadMessages("channel_posts?channel_id=eq.${encoded(channelId)}&deleted_at=is.null&select=id,author_id,body,created_at,attachment_path,attachment_mime,attachment_name&order=created_at.asc", token)
+        loadMessages("channel_posts?channel_id=eq.${encoded(channelId)}&deleted_at=is.null&select=id,author_id,body,created_at,attachment_path,attachment_mime,attachment_name,reply_to_message_id&order=created_at.asc", token)
 
     private fun loadMessages(path: String, token: String): RepositoryResult<List<ChatMessage>> {
         val result = request(path, token)
@@ -429,7 +431,8 @@ object MessagingRepository {
                             createdAt = row.optString("created_at"),
                             attachmentPath = row.optString("attachment_path").takeIf { it.isNotBlank() && it != "null" },
                             attachmentMime = row.optString("attachment_mime").takeIf { it.isNotBlank() && it != "null" },
-                            attachmentName = row.optString("attachment_name").takeIf { it.isNotBlank() && it != "null" }
+                            attachmentName = row.optString("attachment_name").takeIf { it.isNotBlank() && it != "null" },
+                            replyToMessageId = row.optString("reply_to_message_id").takeIf { it.isNotBlank() && it != "null" }
                         )
                     )
                 }
@@ -479,12 +482,14 @@ object MessagingRepository {
         body: String,
         attachmentPath: String? = null,
         attachmentMime: String? = null,
-        attachmentName: String? = null
+        attachmentName: String? = null,
+        replyToMessageId: String? = null
     ): RepositoryResult<Boolean> = insertMessage(
         "messages",
         JSONObject().put("conversation_id", conversationId)
             .put("sender_id", senderId).put("body", body.trim())
-            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName),
+            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName)
+            .put("reply_to_message_id", replyToMessageId),
         token
     )
 
@@ -495,12 +500,14 @@ object MessagingRepository {
         body: String,
         attachmentPath: String? = null,
         attachmentMime: String? = null,
-        attachmentName: String? = null
+        attachmentName: String? = null,
+        replyToMessageId: String? = null
     ): RepositoryResult<Boolean> = insertMessage(
         "channel_posts",
         JSONObject().put("channel_id", channelId)
             .put("author_id", authorId).put("body", body.trim())
-            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName),
+            .put("attachment_path", attachmentPath).put("attachment_mime", attachmentMime).put("attachment_name", attachmentName)
+            .put("reply_to_message_id", replyToMessageId),
         token
     )
 
