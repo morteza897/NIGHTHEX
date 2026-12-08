@@ -287,6 +287,21 @@ object MessagingRepository {
         }
     }
 
+    fun createDirectConversation(token: String, recipientUsername: String): RepositoryResult<String> {
+        val username = recipientUsername.trim().removePrefix("@")
+        if (username.isBlank()) return RepositoryResult(error = "Username is required.")
+        val result = request("rpc/create_direct_conversation", token, "POST",
+            JSONObject().put("recipient_username", username))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val id = org.json.JSONTokener(raw).nextValue()?.toString().orEmpty().trim('"')
+            if (id.isBlank() || id == "null") RepositoryResult(error = "Conversation could not be created.")
+            else RepositoryResult(value = id)
+        } catch (_: Exception) {
+            RepositoryResult(error = "Conversation response could not be read.")
+        }
+    }
+
     fun loadInbox(token: String): RepositoryResult<List<InboxItem>> {
         val result = request("rpc/get_my_inbox", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
