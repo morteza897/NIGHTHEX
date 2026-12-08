@@ -26,15 +26,16 @@ class NighthexFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        val eventId = message.data["post_id"]?.takeIf(String::isNotBlank)
+            ?: message.messageId.orEmpty()
+        if (!NotificationDeduplicationPolicy.claim(applicationContext, eventId)) return
         ensureNotificationChannel()
 
         val openApp = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
-            this,
-            2,
-            openApp,
+            this, 2, openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -46,22 +47,14 @@ class NighthexFirebaseMessagingService : FirebaseMessagingService() {
             .setContentIntent(pendingIntent)
             .build()
 
-        val notificationId = message.messageId?.hashCode()
-            ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        runCatching {
-            NotificationManagerCompat.from(this).notify(notificationId, notification)
-        }
+        NotificationManagerCompat.from(this).notify(eventId.hashCode(), notification)
     }
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "پیام‌های NIGHTHEX",
-                NotificationManager.IMPORTANCE_HIGH
-            )
+            NotificationChannel(CHANNEL_ID, "پیام‌های NIGHTHEX", NotificationManager.IMPORTANCE_HIGH)
         )
     }
 }
