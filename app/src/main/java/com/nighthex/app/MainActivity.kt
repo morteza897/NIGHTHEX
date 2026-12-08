@@ -1288,8 +1288,6 @@ private fun SavedMessagesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
-    var showMessageSearch by remember { mutableStateOf(false) }
-    var messageSearchQuery by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     var mediaStatus by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1605,13 +1603,6 @@ private fun ConversationScreen(
     var messagesRetry by remember { mutableIntStateOf(0) }
     var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
     val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
-    val visibleRows = if (messageSearchQuery.isBlank()) rows.toList() else rows.filter { message ->
-        val query = messageSearchQuery.trim()
-        message.body.contains(query, ignoreCase = true) ||
-            message.attachmentName.orEmpty().contains(query, ignoreCase = true) ||
-            senderProfiles[message.senderId]?.displayName.orEmpty().contains(query, ignoreCase = true) ||
-            senderProfiles[message.senderId]?.username.orEmpty().contains(query, ignoreCase = true)
-    }
     val messageIdsKey = rows.map { it.id }.filter { it.isNotBlank() }.joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
     var channelDetailsLoading by remember { mutableStateOf(false) }
@@ -1676,41 +1667,6 @@ private fun ConversationScreen(
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = {
-                showMessageSearch = !showMessageSearch
-                if (!showMessageSearch) messageSearchQuery = ""
-            }) {
-                Text(if (showMessageSearch) (if (fa) "بستن جست‌وجو" else "Close search")
-                    else (if (fa) "⌕  جست‌وجوی پیام‌ها" else "⌕  Search messages"),
-                    color = palette.accent, fontSize = 12.sp)
-            }
-        }
-        if (showMessageSearch) {
-            OutlinedTextField(
-                value = messageSearchQuery,
-                onValueChange = { messageSearchQuery = it.take(120) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                singleLine = true,
-                placeholder = { Text(if (fa) "عبارت موردنظر را بنویس..." else "Search in this conversation...") },
-                trailingIcon = {
-                    if (messageSearchQuery.isNotEmpty()) {
-                        TextButton(onClick = { messageSearchQuery = "" }) {
-                            Text(if (fa) "پاک" else "Clear", color = palette.accent)
-                        }
-                    }
-                }
-            )
-            if (messageSearchQuery.isNotBlank()) {
-                Text(
-                    if (fa) "${visibleRows.size} نتیجه از ${rows.size} پیام"
-                    else "${visibleRows.size} of ${rows.size} messages",
-                    color = palette.muted, fontSize = 10.sp,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    textAlign = TextAlign.End
-                )
-            }
-        }
         if (entry.type == "main") {
             TextButton(
                 onClick = {
@@ -1819,16 +1775,8 @@ private fun ConversationScreen(
                         subtitle = if (fa) "اولین پیام این گفتگو را بفرست." else "Send the first message in this conversation."
                     )
                 }
-            } else if (visibleRows.isEmpty()) {
-                item {
-                    EmptyStatePanel(
-                        fa = fa, palette = palette,
-                        title = if (fa) "پیامی پیدا نشد" else "No messages found",
-                        subtitle = if (fa) "عبارت دیگری را جست‌وجو کن." else "Try another search term."
-                    )
-                }
             }
-            items(visibleRows, key = { it.id }) { message ->
+            items(rows, key = { it.id }) { message ->
                 val isOwnMessage = message.senderId == userId
                 val senderProfile = senderProfiles[message.senderId]
                 val senderLabel = senderProfile?.displayName?.takeIf { it.isNotBlank() }
