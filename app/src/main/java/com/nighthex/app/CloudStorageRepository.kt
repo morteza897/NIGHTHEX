@@ -166,7 +166,8 @@ object CloudStorageRepository {
         fileName: String,
         contentType: String,
         input: InputStream,
-        contentLength: Long? = null
+        contentLength: Long? = null,
+        replaceExisting: Boolean = false
     ): CloudStorageResult<Boolean> {
         val safeName = safeFileName(fileName)
             ?: return CloudStorageResult(error = "File name contains unsupported characters.")
@@ -181,7 +182,8 @@ object CloudStorageRepository {
             connection = uploadConnection
             uploadConnection.doOutput = true
             uploadConnection.setRequestProperty("Content-Type", contentType.ifBlank { "application/octet-stream" })
-            uploadConnection.setRequestProperty("x-upsert", "false")
+            // Only overwrite after the UI has explicitly confirmed replacement.
+            uploadConnection.setRequestProperty("x-upsert", replaceExisting.toString())
             if (contentLength != null && contentLength >= 0L) {
                 uploadConnection.setFixedLengthStreamingMode(contentLength)
             } else {
@@ -208,9 +210,10 @@ object CloudStorageRepository {
         userId: String,
         fileName: String,
         contentType: String,
-        bytes: ByteArray
+        bytes: ByteArray,
+        replaceExisting: Boolean = false
     ): CloudStorageResult<Boolean> =
-        uploadFile(token, userId, fileName, contentType, bytes.inputStream(), bytes.size.toLong())
+        uploadFile(token, userId, fileName, contentType, bytes.inputStream(), bytes.size.toLong(), replaceExisting)
 
     fun downloadFile(
         token: String,
