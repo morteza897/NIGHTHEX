@@ -91,20 +91,40 @@ private data class NightTheme(
 )
 
 private val NightThemes = mapOf(
-    "default" to NightTheme(Color(0xFF050912), Color(0xFF0A1424), Color(0xFF0E1C31), Color(0xFF248CFF), Color(0xFF879BB7), Color(0xFF1B3150)),
-    "hacker" to NightTheme(Color(0xFF050806), Color(0xFF0B140E), Color(0xFF102219), Color(0xFF29C76F), Color(0xFF91A99A), Color(0xFF1B3A27)),
-    "tactical" to NightTheme(Color(0xFF10130F), Color(0xFF191F18), Color(0xFF242E20), Color(0xFFB2C66B), Color(0xFFA0A98F), Color(0xFF3A4930)),
-    "royal" to NightTheme(Color(0xFF100F12), Color(0xFF1A181D), Color(0xFF29252C), Color(0xFFC5A45C), Color(0xFFA99EAA), Color(0xFF403743))
+    // Default: Persian night sky, moonlight and deep indigo.
+    "default" to NightTheme(Color(0xFF050A18), Color(0xFF0A1530), Color(0xFF102044), Color(0xFF79B8FF), Color(0xFF9AAECC), Color(0xFF263D68)),
+    // Hacker: Simorgh-inspired emerald, turquoise and dark teal.
+    "hacker" to NightTheme(Color(0xFF03110F), Color(0xFF08201D), Color(0xFF10312B), Color(0xFF35D6B0), Color(0xFF91BFB3), Color(0xFF20564A)),
+    // Tactical: Persepolis at night, midnight stone and aged bronze.
+    "tactical" to NightTheme(Color(0xFF11131B), Color(0xFF1B202B), Color(0xFF282D39), Color(0xFFD0A36A), Color(0xFFB5B1A8), Color(0xFF51483D)),
+    // Royal: Persian imperial black and gold.
+    "royal" to NightTheme(Color(0xFF100C0A), Color(0xFF1D1712), Color(0xFF2B2118), Color(0xFFE0B85C), Color(0xFFC2B49A), Color(0xFF5A4325))
 )
 
 internal fun nighthexContentWidthLimitDp(availableWidthDp: Int): Int =
     if (availableWidthDp >= 840) 760 else availableWidthDp.coerceAtLeast(0)
 
 private fun themeLabel(id: String, fa: Boolean): String = when (id) {
-    "hacker" -> "Hacker"
-    "tactical" -> "Tactical"
-    "royal" -> "Royal"
-    else -> "Future"
+    "default" -> if (fa) "شب و ماه" else "Moonlit Persian Night"
+    "hacker" -> if (fa) "سیمرغ" else "Simorgh"
+    "tactical" -> if (fa) "تخت جمشید" else "Persepolis"
+    "royal" -> if (fa) "سلطنتی فارسی" else "Persian Royal"
+    else -> if (fa) "شب و ماه" else "Moonlit Persian Night"
+}
+
+private fun themeMark(id: String): String = when (id) {
+    "default" -> "☾"
+    "hacker" -> "✦"
+    "tactical" -> "♜"
+    "royal" -> "♛"
+}
+
+private fun themeDescription(id: String, fa: Boolean): String = when (id) {
+    "default" -> if (fa) "آسمان لاجوردی، ماه و نور ستاره‌ها" else "Indigo sky, moonlight and stars"
+    "hacker" -> if (fa) "سیمرغ، زمرد و فیروزه‌ای" else "Simorgh, emerald and turquoise"
+    "tactical" -> if (fa) "شکوه سنگی تخت جمشید و برنز" else "Persepolis stone and aged bronze"
+    "royal" -> if (fa) "نقوش پارسی باستان و طلای سلطنتی" else "Ancient Persian motifs and imperial gold"
+    else -> ""
 }
 
 class MainActivity : FragmentActivity() {
@@ -4720,14 +4740,30 @@ private fun SettingsScreen(
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
             listOf("default", "hacker", "tactical", "royal").forEach { id ->
+                val theme = NightThemes.getValue(id)
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
-                        .background(if (selectedTheme == id) palette.card else palette.surface, RoundedCornerShape(10.dp))
-                        .clickable { onThemeChange(id) }.padding(13.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
+                        .background(
+                            if (selectedTheme == id) theme.card else theme.surface,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { onThemeChange(id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(themeLabel(id, fa), color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                    if (selectedTheme == id) Text("✓", color = palette.accent)
+                    Box(
+                        Modifier.size(42.dp)
+                            .background(theme.background, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(themeMark(id), color = theme.accent, fontSize = 23.sp)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(themeLabel(id, fa), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(themeDescription(id, fa), color = theme.muted, fontSize = 10.sp)
+                    }
+                    if (selectedTheme == id) Text("✓", color = theme.accent, fontSize = 18.sp)
                 }
             }
         }
