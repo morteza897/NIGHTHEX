@@ -91,7 +91,7 @@ data class AdminMemberDetail(
 )
 data class AdminMemberChannel(
     val channelId: String, val channelName: String, val isPrivate: Boolean,
-    val joinedAt: String, val memberRole: String, val isSuspended: Boolean,
+    val joinedAt: String, val memberRole: String, val isMember: Boolean, val isSuspended: Boolean,
     val suspensionExpiresAt: String?, val suspensionReason: String?
 )
 
@@ -1071,7 +1071,7 @@ object MessagingRepository {
     }
 
     fun loadAdminMemberChannels(token: String, userId: String): RepositoryResult<List<AdminMemberChannel>> {
-        val result = request("rpc/admin_list_member_channels", token, "POST", JSONObject().put("p_user_id", userId))
+        val result = request("rpc/admin_list_member_channel_options", token, "POST", JSONObject().put("p_user_id", userId))
         val raw = result.value ?: return RepositoryResult(error = result.error)
         return try {
             val rows = JSONArray(raw)
@@ -1080,7 +1080,7 @@ object MessagingRepository {
                 AdminMemberChannel(
                     channelId = row.optString("channel_id"), channelName = row.optString("channel_name"),
                     isPrivate = row.optBoolean("is_private"), joinedAt = row.optString("joined_at"),
-                    memberRole = row.optString("member_role"), isSuspended = row.optBoolean("is_suspended"),
+                    memberRole = row.optString("member_role"), isMember = row.optBoolean("is_member"), isSuspended = row.optBoolean("is_suspended"),
                     suspensionExpiresAt = row.optString("suspension_expires_at").takeIf { it.isNotBlank() && it != "null" },
                     suspensionReason = row.optString("suspension_reason").takeIf { it.isNotBlank() && it != "null" }
                 )
