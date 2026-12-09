@@ -2607,7 +2607,7 @@ private fun ConversationScreen(
                     }
                     if (!sent.isSuccess && uploaded?.value != null) {
                         withContext(Dispatchers.IO) {
-                            MessagingRepository.deleteChatAttachment(accessToken, uploaded.value!!)
+                            MessagingRepository.deleteChatAttachment(accessToken, userId, uploaded.value!!)
                         }
                     }
                     if (sent.isSuccess) {

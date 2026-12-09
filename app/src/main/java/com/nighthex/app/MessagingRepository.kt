@@ -788,9 +788,9 @@ object MessagingRepository {
         } finally { conn?.disconnect() }
     }
 
-    fun deleteChatAttachment(token: String, path: String): RepositoryResult<Boolean> {
+    fun deleteChatAttachment(token: String, ownerId: String, path: String): RepositoryResult<Boolean> {
         val safePath = path.trim()
-        if (token.isBlank() || !ChatAttachmentPolicy.isValidObjectPath(safePath)) {
+        if (token.isBlank() || !ChatAttachmentPolicy.belongsToOwner(safePath, ownerId)) {
             return RepositoryResult(error = "Invalid attachment path.")
         }
         var conn: HttpURLConnection? = null
