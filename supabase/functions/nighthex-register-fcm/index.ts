@@ -42,6 +42,13 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  const { data: canRegister, error: eligibilityError } = await admin.rpc(
+    "can_register_nighthex_fcm",
+    { p_user_id: userData.user.id },
+  );
+  if (eligibilityError || canRegister !== true) {
+    return json({ error: "NIGHTHEX channel access is not currently available" }, 403);
+  }
   // A token belongs to one account/device only. Remove any stale ownership first.
   const { error: removeError } = await admin.from("nighthex_fcm_tokens")
     .delete().eq("fcm_token", fcmToken).neq("user_id", userData.user.id);
