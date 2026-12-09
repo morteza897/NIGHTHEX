@@ -2272,10 +2272,25 @@ private fun ConversationScreen(
                     transferKind = "upload"
                     transferProgress = 0f
                     val uploaded = if (uri != null && details?.isSuccess == true) withContext(Dispatchers.IO) {
-                        val (mime, name, length) = details.getOrThrow()
-                        val input = context.contentResolver.openInputStream(uri) ?: error("فایل قابل خواندن نیست.")
-                        MessagingRepository.uploadChatAttachment(accessToken, userId, input, length, mime, name) { sentBytes, totalBytes ->
-                            if (totalBytes > 0L) transferProgress = (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                        val (originalMime, originalName, originalLength) = details.getOrThrow()
+                        val prepared = MediaUploadOptimizer.prepare(
+                            context, uri, originalMime, originalName, originalLength
+                        )
+                        val uploadMime = prepared.mimeType
+                        val uploadName = prepared.fileName
+                        val uploadLength = prepared.length
+                        val input = prepared.file?.inputStream()
+                            ?: context.contentResolver.openInputStream(uri)
+                            ?: error("فایل قابل خواندن نیست.")
+                        try {
+                            MessagingRepository.uploadChatAttachment(
+                                accessToken, userId, input, uploadLength, uploadMime, uploadName
+                            ) { sentBytes, totalBytes ->
+                                if (totalBytes > 0L) transferProgress =
+                                    (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            }
+                        } finally {
+                            prepared.file?.delete()
                         }
                     } else null
                     transferActive = false
