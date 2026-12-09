@@ -117,6 +117,7 @@ private fun themeMark(id: String): String = when (id) {
     "hacker" -> "✦"
     "tactical" -> "♜"
     "royal" -> "♛"
+    else -> "☾"
 }
 
 private fun themeDescription(id: String, fa: Boolean): String = when (id) {
