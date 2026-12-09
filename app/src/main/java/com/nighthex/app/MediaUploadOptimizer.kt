@@ -25,6 +25,8 @@ internal object MediaUploadOptimizer {
     internal fun shouldOptimizeImage(length: Long, width: Int, height: Int): Boolean =
         length > IMAGE_LIMIT_BYTES || maxOf(width, height) > MAX_IMAGE_EDGE
 
+    internal fun shouldOptimizeVideo(length: Long): Boolean = false
+
     internal fun shouldOptimizeVideo(length: Long): Boolean = length > VIDEO_LIMIT_BYTES
 
     suspend fun prepare(
