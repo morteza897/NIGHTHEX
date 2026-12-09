@@ -47,9 +47,6 @@ object SavedMessagesStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val suffix = accountStorageSuffix(accountId)
         val targetKey = ENTRY_PREFIX + suffix
-        // Once this account has a Tehran-day marker, legacy migration has already
-        // been considered. Never resurrect legacy ciphertext after a daily purge.
-        if (prefs.contains("last_tehran_cleanup_day_" + suffix)) return true
         if (prefs.contains(targetKey)) return true
         if (prefs.all.keys.any { it.startsWith(ENTRY_PREFIX) && it != LEGACY_ENTRY }) return true
 
@@ -112,41 +109,8 @@ object SavedMessagesStore {
         }
     }
 
-    /**
-     * Clears this account's encrypted saved-message cache once the Tehran calendar day changes.
-     * The first observation only initializes the day marker, preserving existing installations.
-     */
-    fun clearIfTehranDayChanged(context: Context, accountId: String, nowMillis: Long): Boolean {
-        if (accountId.isBlank()) return false
-        val suffix = accountStorageSuffix(accountId)
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val marker = "last_tehran_cleanup_day_" + suffix
-        val currentDay = tehranCalendarDayKey(nowMillis)
-        val previousDay = prefs.getString(marker, null)
-
-        if (previousDay == null) {
-            prefs.edit().putString(marker, currentDay).commit()
-            return false
-        }
-        if (previousDay == currentDay) return false
-
-        val committed = prefs.edit()
-            .remove(ENTRY_PREFIX + suffix)
-            .putString(marker, currentDay)
-            .commit()
-        if (!committed) return false
-
-        runCatching {
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                .deleteEntry(KEY_ALIAS_PREFIX + suffix)
-        }
-        return true
-    }
-
     fun load(context: Context, accountId: String): List<String> {
-        if (accountId.isBlank()) return emptyList()
-        if (!migrateLegacyData(context, accountId)) return emptyList()
-        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
+        if (accountId.isBlank() || !migrateLegacyData(context, accountId)) return emptyList()
         val suffix = accountStorageSuffix(accountId)
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ENTRY_PREFIX + suffix, null) ?: return emptyList()
@@ -156,7 +120,6 @@ object SavedMessagesStore {
     fun save(context: Context, accountId: String, messages: List<String>): Boolean {
         if (accountId.isBlank()) return false
         if (!migrateLegacyData(context, accountId)) return false
-        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
         val suffix = accountStorageSuffix(accountId)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = prefs.getString(ENTRY_PREFIX + suffix, null)
