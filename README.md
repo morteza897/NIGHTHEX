@@ -1,5 +1,7 @@
 # NIGHTHEX
 
+**Prepared release:** `1.1.0` (Android `versionCode` `10100`). This is release metadata only; no tag has been pushed and no APK has been built or published.
+
 Private Android messaging app for the NIGHTHEX member community.
 
 ## Product scope
@@ -39,7 +41,7 @@ These are mandatory additions to the product requirements and must be implemente
 ## App update implementation
 
 - Settings checks the GitHub latest release and opens the APK asset when a numerically newer tag is published.
-- Push a semantic version tag such as v1.2.3 to trigger the signed-release workflow.
+- Push a semantic version tag such as v1.1.0 to trigger the signed-release workflow.
 - Before publishing any tag, configure these repository Actions secrets: NIGHTHEX_KEYSTORE_BASE64, NIGHTHEX_KEYSTORE_PASSWORD, NIGHTHEX_KEY_ALIAS, and NIGHTHEX_KEY_PASSWORD.
 - The signing keystore must be the same keystore used for the first installed NIGHTHEX release and must be backed up securely. Never commit it or paste it into chat. If an earlier installed APK was signed with a different key, Android will reject the update.
 - The app update flow is not yet physically tested. First release signing secrets and a compatible signing key must be configured by the owner.
