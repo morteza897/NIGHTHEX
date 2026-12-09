@@ -743,14 +743,18 @@ object MessagingRepository {
             conn.connectTimeout = 30000
             conn.readTimeout = 120000
             conn.doOutput = true
-            conn.setChunkedStreamingMode(64 * 1024)
+            if (contentLength > 0L) {
+                conn.setFixedLengthStreamingMode(contentLength)
+            } else {
+                conn.setChunkedStreamingMode(256 * 1024)
+            }
             conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
             conn.setRequestProperty("x-upsert", "false")
             conn.outputStream.use { output ->
                 input.use { source ->
-                    val buffer = ByteArray(64 * 1024)
+                    val buffer = ByteArray(256 * 1024)
                     var sent = 0L
                     while (true) {
                         val count = source.read(buffer)
