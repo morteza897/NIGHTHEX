@@ -14,8 +14,6 @@ import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Transformer
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -141,7 +139,7 @@ internal object MediaUploadOptimizer {
         } finally {
             retriever.release()
         }
-        if (height <= 1080) return PreparedMedia(null, mimeType, fileName, originalLength)
+        if (height <= 0) return PreparedMedia(null, mimeType, fileName, originalLength)
 
         val output = File.createTempFile("nhx_video_", ".mp4", context.cacheDir)
         try {
@@ -156,6 +154,11 @@ internal object MediaUploadOptimizer {
             output.delete()
             throw error
         }
+    }
+
+    private fun videoHeight(context: Context, uri: Uri): Int = MediaMetadataRetriever().let { retriever ->
+        try { retriever.setDataSource(context, uri); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0 }
+        finally { retriever.release() }
     }
 
     private suspend fun transcodeVideo(context: Context, uri: Uri, output: File) =
@@ -179,7 +182,7 @@ internal object MediaUploadOptimizer {
             })
             continuation.invokeOnCancellation { transformer.cancel() }
             val item = androidx.media3.transformer.EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(1080))))
+                .setEffects(Effects(emptyList(), if (videoHeight(context, uri) > 1080) listOf(Presentation.createForHeight(1080)) else emptyList()))
                 .build()
             transformer.start(item, output.absolutePath)
         }
