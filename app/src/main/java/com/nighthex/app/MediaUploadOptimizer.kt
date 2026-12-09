@@ -31,6 +31,11 @@ internal object MediaUploadOptimizer {
     private const val MAX_IMAGE_EDGE = 2560
     private const val JPEG_QUALITY = 85
 
+    internal fun shouldOptimizeImage(length: Long, width: Int, height: Int): Boolean =
+        length > IMAGE_LIMIT_BYTES || maxOf(width, height) > MAX_IMAGE_EDGE
+
+    internal fun shouldOptimizeVideo(length: Long): Boolean = length > VIDEO_LIMIT_BYTES
+
     suspend fun prepare(
         context: Context,
         uri: Uri,
@@ -60,7 +65,7 @@ internal object MediaUploadOptimizer {
         } ?: return PreparedMedia(null, mimeType, fileName, originalLength)
 
         val largestEdge = maxOf(bounds.outWidth, bounds.outHeight)
-        if (originalLength in 1..IMAGE_LIMIT_BYTES && largestEdge <= MAX_IMAGE_EDGE) {
+        if (!shouldOptimizeImage(originalLength, bounds.outWidth, bounds.outHeight)) {
             return PreparedMedia(null, mimeType, fileName, originalLength)
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
@@ -68,7 +73,7 @@ internal object MediaUploadOptimizer {
         }
 
         var sample = 1
-        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_IMAGE_EDGE * 2) {
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_IMAGE_EDGE) {
             sample *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
@@ -128,7 +133,7 @@ internal object MediaUploadOptimizer {
         fileName: String,
         originalLength: Long
     ): PreparedMedia {
-        if (originalLength in 1..VIDEO_LIMIT_BYTES) {
+        if (!shouldOptimizeVideo(originalLength)) {
             return PreparedMedia(null, mimeType, fileName, originalLength)
         }
         val retriever = MediaMetadataRetriever()
@@ -143,8 +148,8 @@ internal object MediaUploadOptimizer {
 
         val output = File.createTempFile("nhx_video_", ".mp4", context.cacheDir)
         try {
-            transcodeVideo(context, uri, output)
-            if (!output.exists() || output.length() <= 0L || output.length() >= originalLength) {
+            transcodeVideo(context, uri, output, height > 1080)
+            if (!output.exists() || output.length() <= 0L || (originalLength > 0L && output.length() >= originalLength)) {
                 output.delete()
                 return PreparedMedia(null, mimeType, fileName, originalLength)
             }
@@ -156,12 +161,7 @@ internal object MediaUploadOptimizer {
         }
     }
 
-    private fun videoHeight(context: Context, uri: Uri): Int = MediaMetadataRetriever().let { retriever ->
-        try { retriever.setDataSource(context, uri); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0 }
-        finally { retriever.release() }
-    }
-
-    private suspend fun transcodeVideo(context: Context, uri: Uri, output: File) =
+    private suspend fun transcodeVideo(context: Context, uri: Uri, output: File, downscale: Boolean) =
         suspendCancellableCoroutine<Unit> { continuation ->
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -182,7 +182,7 @@ internal object MediaUploadOptimizer {
             })
             continuation.invokeOnCancellation { transformer.cancel() }
             val item = androidx.media3.transformer.EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                .setEffects(Effects(emptyList(), if (videoHeight(context, uri) > 1080) listOf(Presentation.createForHeight(1080)) else emptyList()))
+                .setEffects(Effects(emptyList(), if (downscale) listOf(Presentation.createForHeight(1080)) else emptyList()))
                 .build()
             transformer.start(item, output.absolutePath)
         }
