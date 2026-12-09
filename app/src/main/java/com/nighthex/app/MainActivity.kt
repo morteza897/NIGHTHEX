@@ -192,7 +192,7 @@ class MainActivity : FragmentActivity() {
                                 break
                             }
                         }
-                        delay(60_000L)
+                        delay(30_000L)
                     }
                 }
             }
@@ -2919,7 +2919,7 @@ private fun SettingsScreen(
             }
             refreshModerationData()
             while (true) {
-                delay(60_000L)
+                delay(30_000L)
                 refreshModerationData()
             }
         }
