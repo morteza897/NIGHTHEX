@@ -607,7 +607,6 @@ private fun MessagingShell(
                 )
             }
             HorizontalDivider(color = palette.border)
-            if (!showSavedMessages) NightlyCleanupBanner(fa = fa, palette = palette)
             key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
@@ -680,6 +679,13 @@ private fun MessagingShell(
             }
             }
             }
+            if (!showSavedMessages) {
+                NightlyCleanupBanner(
+                    fa = fa,
+                    palette = palette,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp)
+                )
+            }
         }
     }
 }
@@ -687,7 +693,8 @@ private fun MessagingShell(
 @Composable
 private fun NightlyCleanupBanner(
     fa: Boolean,
-    palette: NightTheme
+    palette: NightTheme,
+    modifier: Modifier = Modifier
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -708,7 +715,10 @@ private fun NightlyCleanupBanner(
     val red = Color(0xFFFF4D57)
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .background(palette.surface, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
