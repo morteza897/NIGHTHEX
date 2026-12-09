@@ -348,7 +348,7 @@ object MessagingRepository {
     }
 
 
-    private fun mainChannelId(token: String): RepositoryResult<String> {
+    fun mainChannelId(token: String): RepositoryResult<String> {
         val result = request("rpc/get_main_channel_id", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
         return try {
