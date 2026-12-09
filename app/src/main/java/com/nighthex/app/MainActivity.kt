@@ -135,11 +135,28 @@ class MainActivity : FragmentActivity() {
                 SessionStore.read(this@MainActivity)?.let { authViewModel.restoreSession(it, deviceId) }
             }
             val lifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner, authState.authenticated, deviceId) {
+            val notificationRefreshScope = rememberCoroutineScope()
+            DisposableEffect(lifecycleOwner, authState.authenticated, authState.accessToken, authState.accessBlocked, deviceId) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         if (authState.authenticated) {
                             authViewModel.refreshSecurityState(deviceId)
+                            val token = authState.accessToken
+                            if (!authState.accessBlocked && !token.isNullOrBlank()) {
+                                notificationRefreshScope.launch {
+                                    val topicResult = withContext(Dispatchers.IO) {
+                                        MessagingRepository.getNtfyTopic(token, deviceId)
+                                    }
+                                    topicResult.value?.let { topic ->
+                                        SessionStore.saveNtfyTopic(this@MainActivity, topic)
+                                        val serviceIntent = Intent(this@MainActivity, NighthexNtfyService::class.java)
+                                            .putExtra(NighthexNtfyService.EXTRA_TOPIC, topic)
+                                        runCatching {
+                                            ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             SessionStore.read(this@MainActivity)?.let {
                                 authViewModel.restoreSession(it, deviceId)
