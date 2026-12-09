@@ -4482,6 +4482,17 @@ private fun SettingsScreen(
                 context.stopService(Intent(context, NighthexNtfyService::class.java))
             } else if (accessToken.isNotBlank()) {
                 scope.launch {
+                    val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    if (notificationGranted) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { Tasks.await(FirebaseMessaging.getInstance().token) }
+                                .getOrNull()?.let { fcmToken ->
+                                    SessionStore.saveFcmToken(context, fcmToken)
+                                    MessagingRepository.registerFcmToken(accessToken, deviceId, fcmToken)
+                                }
+                        }
+                    }
                     val topic = withContext(Dispatchers.IO) {
                         MessagingRepository.getNtfyTopic(accessToken, deviceId)
                     }.value
