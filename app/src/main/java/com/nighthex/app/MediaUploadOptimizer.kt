@@ -44,6 +44,8 @@ internal object MediaUploadOptimizer {
         originalLength: Long
     ): PreparedMedia {
         return when {
+            mimeType.equals("image/gif", ignoreCase = true) ->
+                PreparedMedia(null, mimeType, fileName, originalLength)
             mimeType.startsWith("image/") ->
                 optimizeImage(context, uri, mimeType, fileName, originalLength)
             mimeType.startsWith("video/") ->
