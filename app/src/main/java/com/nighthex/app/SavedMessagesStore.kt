@@ -47,6 +47,9 @@ object SavedMessagesStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val suffix = accountStorageSuffix(accountId)
         val targetKey = ENTRY_PREFIX + suffix
+        // Once this account has a Tehran-day marker, legacy migration has already
+        // been considered. Never resurrect legacy ciphertext after a daily purge.
+        if (prefs.contains("last_tehran_cleanup_day_" + suffix)) return true
         if (prefs.contains(targetKey)) return true
         if (prefs.all.keys.any { it.startsWith(ENTRY_PREFIX) && it != LEGACY_ENTRY }) return true
 
@@ -142,8 +145,8 @@ object SavedMessagesStore {
 
     fun load(context: Context, accountId: String): List<String> {
         if (accountId.isBlank()) return emptyList()
-        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
         if (!migrateLegacyData(context, accountId)) return emptyList()
+        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
         val suffix = accountStorageSuffix(accountId)
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ENTRY_PREFIX + suffix, null) ?: return emptyList()
@@ -152,8 +155,8 @@ object SavedMessagesStore {
 
     fun save(context: Context, accountId: String, messages: List<String>): Boolean {
         if (accountId.isBlank()) return false
-        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
         if (!migrateLegacyData(context, accountId)) return false
+        clearIfTehranDayChanged(context, accountId, System.currentTimeMillis())
         val suffix = accountStorageSuffix(accountId)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = prefs.getString(ENTRY_PREFIX + suffix, null)
