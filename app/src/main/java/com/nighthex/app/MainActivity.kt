@@ -2834,6 +2834,9 @@ private fun ConversationScreen(
         val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
         val canDelete = canEdit || (isAdmin && entry.type == "main")
         AlertDialog(
+            modifier = Modifier.widthIn(max = 304.dp),
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 8.dp,
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
             title = {
                 Text(
@@ -2899,7 +2902,37 @@ private fun ConversationScreen(
                         )
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😁").forEach { emoji ->
+                                Text(
+                                    emoji,
+                                    modifier = Modifier.clickable(enabled = !actionLoading) {
+                                        actionLoading = true
+                                        scope.launch {
+                                            val changed = withContext(Dispatchers.IO) {
+                                                MessagingRepository.toggleMessageReaction(accessToken, entry.type, message.id, userId, emoji)
+                                            }
+                                            if (changed.isSuccess) {
+                                                val refreshed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.loadMessageReactions(accessToken, entry.type, rows.map { it.id }, userId)
+                                                }
+                                                refreshed.value?.let { messageReactions = it }
+                                                selectedMessage = null
+                                                status = ""
+                                            } else status = changed.error.orEmpty()
+                                            actionLoading = false
+                                        }
+                                    }.padding(horizontal = 1.dp),
+                                    fontSize = 19.sp
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.6f))
                         TextButton(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(message.body))
@@ -2907,7 +2940,7 @@ private fun ConversationScreen(
                                 status = if (fa) "متن پیام کپی شد." else "Message copied."
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (fa) "کپی" else "Copy", color = Color.White) }
+                        ) { Text("▢   " + (if (fa) "کپی" else "Copy"), color = Color.White, fontSize = 13.sp) }
                         TextButton(
                             enabled = !actionLoading,
                             onClick = {
@@ -2924,7 +2957,7 @@ private fun ConversationScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (fa) "ذخیره در پیام‌های ذخیره‌شده" else "Save to Saved Messages", color = palette.accent) }
+                        ) { Text("⇥   " + (if (fa) "ذخیره در پیام‌های ذخیره‌شده" else "Save to Saved Messages"), color = palette.accent, fontSize = 13.sp) }
                         if (canDelete) {
                             TextButton(
                                 enabled = !actionLoading,
@@ -2944,7 +2977,7 @@ private fun ConversationScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (fa) "حذف پیام" else "Delete message", color = Color(0xFFFF7777)) }
+                            ) { Text("⌫   " + (if (fa) "حذف پیام" else "Delete message"), color = Color(0xFFFF7777), fontSize = 13.sp) }
                         }
                         if (!canEdit) {
                             TextButton(
