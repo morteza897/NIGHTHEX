@@ -3608,21 +3608,20 @@ private fun SettingsScreen(
                         enabled = !moderationLoading && suspensionReason.trim().length >= 3,
                         onClick = { scope.launch {
                             moderationLoading = true
-                            val mainId = withContext(Dispatchers.IO) { MessagingRepository.mainChannelId(accessToken) }.value
-                            val result = if (mainId == null) RepositoryResult<String>(error = "Main channel unavailable.")
-                                else withContext(Dispatchers.IO) {
-                                    MessagingRepository.suspendChannelMember(
-                                        accessToken, mainId, report.reportedUsername, suspensionHours, suspensionReason
-                                    )
-                                }
+                            val targetChannelId = report.channelId
+                            val result = withContext(Dispatchers.IO) {
+                                MessagingRepository.suspendChannelMember(
+                                    accessToken, targetChannelId, report.reportedUsername, suspensionHours, suspensionReason
+                                )
+                            }
                             if (result.isSuccess) {
                                 withContext(Dispatchers.IO) {
                                     MessagingRepository.setMessageReportStatus(accessToken, report.reportId, "action_taken")
                                 }
-                                if (mainId != null) {
-                                    val refreshed = withContext(Dispatchers.IO) {
-                                        MessagingRepository.loadChannelSuspensions(accessToken, mainId)
-                                    }
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    MessagingRepository.loadChannelSuspensions(accessToken, targetChannelId)
+                                }
+                                if (targetChannelId == MessagingRepository.mainChannelId(accessToken).value) {
                                     activeChannelSuspensions = refreshed.value.orEmpty()
                                 }
                                 val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
