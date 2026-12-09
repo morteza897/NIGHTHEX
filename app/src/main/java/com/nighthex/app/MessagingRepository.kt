@@ -122,6 +122,8 @@ data class RepositoryResult<T>(
 }
 
 object MessagingRepository {
+    private const val CHAT_ATTACHMENT_MAX_BYTES = 50L * 1024L * 1024L
+
     private fun encoded(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name())
 
@@ -732,6 +734,9 @@ object MessagingRepository {
         onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): RepositoryResult<String> {
         if (contentLength == 0L) return RepositoryResult(error = "فایل خالی است.")
+        if (contentLength > CHAT_ATTACHMENT_MAX_BYTES) {
+            return RepositoryResult(error = "حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.")
+        }
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "attachment.bin" }
         val extension = safeName.substringAfterLast('.', "bin").lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
         val objectPath = "${userId}_${java.util.UUID.randomUUID()}.${extension}"
@@ -773,6 +778,35 @@ object MessagingRepository {
             runCatching { input.close() }
             RepositoryResult(error = e.message ?: "Upload failed.")
         } finally { conn?.disconnect() }
+    }
+
+    fun deleteChatAttachment(token: String, path: String): RepositoryResult<Boolean> {
+        val safePath = path.substringAfterLast('/').trim()
+        if (token.isBlank() || safePath.isBlank() || safePath != path || safePath.contains("..")) {
+            return RepositoryResult(error = "Invalid attachment path.")
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL("${SupabaseConfig.URL}/storage/v1/object/nighthex-chat-media")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "DELETE"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use {
+                it.write(JSONObject().put("prefixes", JSONArray().put(safePath)).toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = conn.responseCode
+            if (code in 200..299) RepositoryResult(value = true)
+            else RepositoryResult(error = "Could not remove unused attachment ($code).")
+        } catch (e: Exception) {
+            RepositoryResult(error = e.message ?: "Could not remove unused attachment.")
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     fun createChatAttachmentSignedUrl(token: String, path: String): RepositoryResult<String> {
