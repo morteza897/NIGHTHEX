@@ -39,6 +39,16 @@ data class MessageReaction(
     val reactedByMe: Boolean
 )
 
+data class ChatPoll(
+    val question: String,
+    val options: List<String>
+)
+
+data class PollVoteSummary(
+    val counts: Map<Int, Int>,
+    val myOption: Int?
+)
+
 data class ChatSenderProfile(
     val displayName: String,
     val username: String
@@ -555,6 +565,88 @@ object MessagingRepository {
         if (body.isBlank() && payload.optString("attachment_path").isBlank()) return RepositoryResult(error = "Message is empty.")
         if (body.length > 4000) return RepositoryResult(error = "Message is too long (4000 characters maximum).")
         val result = request(table, token, "POST", payload, "return=minimal")
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
+
+    fun createPollBody(question: String, options: List<String>): String =
+        "NIGHTHEX_POLL:" + JSONObject()
+            .put("question", question.trim())
+            .put("options", JSONArray(options.map { it.trim() }))
+            .toString()
+
+    fun parsePollBody(body: String): ChatPoll? {
+        val prefix = "NIGHTHEX_POLL:"
+        if (!body.startsWith(prefix)) return null
+        return runCatching {
+            val json = JSONObject(body.removePrefix(prefix))
+            val optionsJson = json.getJSONArray("options")
+            val options = List(optionsJson.length()) { optionsJson.getString(it).trim() }
+            val question = json.getString("question").trim()
+            if (question.isBlank() || options.size !in 2..8 || options.any { it.isBlank() }) null
+            else ChatPoll(question, options)
+        }.getOrNull()
+    }
+
+    fun loadPollVotes(
+        token: String,
+        messageType: String,
+        messageIds: List<String>,
+        currentUserId: String
+    ): RepositoryResult<Map<String, PollVoteSummary>> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        val ids = messageIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return RepositoryResult(value = emptyMap())
+        val filter = ids.joinToString(",") { encoded(it) }
+        val result = request(
+            "chat_poll_votes?message_type=eq.$type&message_id=in.($filter)&select=message_id,user_id,option_index",
+            token
+        )
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            val counts = linkedMapOf<String, MutableMap<Int, Int>>()
+            val mine = linkedMapOf<String, Int>()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val messageId = row.optString("message_id")
+                val user = row.optString("user_id")
+                val option = row.optInt("option_index", -1)
+                if (option >= 0) {
+                    val byOption = counts.getOrPut(messageId) { linkedMapOf() }
+                    byOption[option] = (byOption[option] ?: 0) + 1
+                    if (user == currentUserId) mine[messageId] = option
+                }
+            }
+            RepositoryResult(value = ids.associateWith { id ->
+                PollVoteSummary(counts[id].orEmpty(), mine[id])
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Poll votes could not be read.")
+        }
+    }
+
+    fun voteOnPoll(
+        token: String,
+        messageType: String,
+        messageId: String,
+        userId: String,
+        optionIndex: Int
+    ): RepositoryResult<Boolean> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        if (optionIndex !in 0..7) return RepositoryResult(error = "Invalid poll option.")
+        val result = request(
+            "chat_poll_votes?on_conflict=message_type,message_id,user_id",
+            token,
+            "POST",
+            JSONObject()
+                .put("message_type", type)
+                .put("message_id", messageId)
+                .put("user_id", userId)
+                .put("option_index", optionIndex),
+            "resolution=merge-duplicates,return=minimal"
+        )
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
     }
