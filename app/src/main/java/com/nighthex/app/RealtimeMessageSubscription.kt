@@ -68,7 +68,6 @@ class RealtimeMessageSubscription(
                     return
                 }
                 socket = webSocket
-                retryAttempt = 0
                 val filter = "$filterColumn=eq.$filterValue"
                 val selectedColumns = if (table == "messages") {
                     JSONArray().put("id").put("conversation_id").put("sender_id").put("created_at")
@@ -116,7 +115,10 @@ class RealtimeMessageSubscription(
                     }
                     "phx_reply" -> {
                         val payload = message.optJSONObject("payload")
-                        if (payload?.optString("status") == "error") scheduleReconnect()
+                        when (payload?.optString("status")) {
+                            "ok" -> retryAttempt = 0
+                            "error" -> scheduleReconnect()
+                        }
                     }
                     "phx_error", "phx_close" -> scheduleReconnect()
                 }
@@ -140,6 +142,9 @@ class RealtimeMessageSubscription(
         if (closed.get()) return
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(reconnect)
+        val previousSocket = socket
+        socket = null
+        previousSocket?.close(1000, "reconnecting")
         val delays = longArrayOf(1_000L, 2_000L, 5_000L, 10_000L)
         val delay = delays[retryAttempt.coerceAtMost(delays.lastIndex)]
         retryAttempt = (retryAttempt + 1).coerceAtMost(delays.lastIndex)
