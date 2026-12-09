@@ -129,7 +129,7 @@ class AuthViewModel : ViewModel() {
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
-                        ?: "This device is no longer authorized or the account has reached its two-device limit. Sign in again after freeing a slot.")
+                        ?: "This device could not be authorized. Please sign in again.")
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
@@ -256,7 +256,7 @@ class AuthViewModel : ViewModel() {
                 }
                 if (!registeredDevice.isSuccess || registeredDevice.value != true) {
                     _state.value = AuthState(message = registeredDevice.error
-                        ?: "This account is already active on two devices. Sign out from one device first.")
+                        ?: "This device could not be authorized. Please try signing in again.")
                     return@launch
                 }
                 val profile = withContext(Dispatchers.IO) {
