@@ -1,6 +1,6 @@
 # NIGHTHEX
 
-**Prepared release:** `1.1.0` (Android `versionCode` `10100`). This is release metadata only; no tag has been pushed and no APK has been built or published.
+**Prepared release:** `1.0.5` (Android `versionCode` `10005`). The latest published release is `1.0.4`; version `1.0.5` is being prepared and has not been tagged or published.
 
 Private Android messaging app for the NIGHTHEX member community.
 
@@ -41,7 +41,7 @@ These are mandatory additions to the product requirements and must be implemente
 ## App update implementation
 
 - Settings checks the GitHub latest release and opens the APK asset when a numerically newer tag is published.
-- Push a semantic version tag such as v1.1.0 to trigger the signed-release workflow.
+- Push the semantic version tag `v1.0.5` only after final checks and explicit release approval; the tag triggers the signed-release workflow.
 - Before publishing any tag, configure these repository Actions secrets: NIGHTHEX_KEYSTORE_BASE64, NIGHTHEX_KEYSTORE_PASSWORD, NIGHTHEX_KEY_ALIAS, and NIGHTHEX_KEY_PASSWORD.
 - The signing keystore must be the same keystore used for the first installed NIGHTHEX release and must be backed up securely. Never commit it or paste it into chat. If an earlier installed APK was signed with a different key, Android will reject the update.
 - The app update flow is not yet physically tested. First release signing secrets and a compatible signing key must be configured by the owner.
@@ -64,7 +64,7 @@ GitHub Actions validates Kotlin compilation and JVM unit tests. A passing CI run
 
 Android notification permission is requested at runtime only on Android 13+. Android 9–12 use the platform's normal notification settings.
 
-**No signed release APK has been published.** Debug test-APK workflows are manual-only and release packaging is reserved for the final release step after the integrated feature set and device tests are complete.
+Signed APK releases `v1.0.2`, `v1.0.3`, and `v1.0.4` are published. Version `v1.0.5` is not yet published. Debug test-APK workflows are manual-only; do not push the release tag until integrated feature checks, physical-device tests, and explicit release approval are complete.
 
 ## Notification privacy and service limits
 
