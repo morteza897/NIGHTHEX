@@ -1,10 +1,12 @@
 package com.nighthex.app
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -29,6 +31,9 @@ class NighthexFirebaseMessagingService : FirebaseMessagingService() {
         val eventId = message.data["post_id"]?.takeIf(String::isNotBlank)
             ?: message.messageId.orEmpty()
         if (!NotificationDeduplicationPolicy.claim(applicationContext, eventId)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         ensureNotificationChannel()
 
         val openApp = Intent(this, MainActivity::class.java).apply {
