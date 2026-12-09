@@ -2571,7 +2571,7 @@ private fun ConversationScreen(
                         val uploadLength = prepared.length
                         attachmentMime = uploadMime
                         attachmentName = uploadName
-                        if (uploadLength > 50L * 1024L * 1024L) {
+                        if (!ChatAttachmentPolicy.isWithinLimit(uploadLength)) {
                             prepared.file?.delete()
                             error(if (fa) "حجم فایل نباید بیشتر از ۵۰ مگابایت باشد." else "Attachments cannot exceed 50 MB.")
                         }
