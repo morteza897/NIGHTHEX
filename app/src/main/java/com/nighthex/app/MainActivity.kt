@@ -2936,6 +2936,18 @@ private fun SettingsScreen(
         profileBio = profile?.bio.orEmpty()
         profileLoading = false
     }
+    LaunchedEffect(selectedAdminMember?.userId, accessToken) {
+        val target = selectedAdminMember ?: return@LaunchedEffect
+        adminDetailLoading = true
+        val detail = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberDetail(accessToken, target.userId) }
+        val channels = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberChannels(accessToken, target.userId) }
+        selectedAdminDetail = detail.value
+        selectedAdminChannels = channels.value.orEmpty()
+        if (detail.error != null) moderationStatus = detail.error
+        else if (channels.error != null) moderationStatus = channels.error
+        adminDetailLoading = false
+    }
+
     var pendingDownloadName by remember { mutableStateOf("") }
     var pendingCloudUploadUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCloudUploadName by remember { mutableStateOf("") }
@@ -3058,6 +3070,77 @@ private fun SettingsScreen(
                     cloudStatus = if (fa) "جایگزینی لغو شد." else "Replacement cancelled."
                 }) { Text(if (fa) "انصراف" else "Cancel") }
             }
+        )
+    }
+
+    selectedAdminMember?.let { member ->
+        AlertDialog(
+            onDismissRequest = { if (!adminDetailLoading && !moderationLoading) selectedAdminMember = null },
+            title = { Text(member.displayName.ifBlank { member.username }, color = palette.accent) },
+            text = {
+                Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("@${member.username}", color = palette.muted, fontSize = 11.sp)
+                    if (adminDetailLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
+                    selectedAdminDetail?.let { d ->
+                        Text((if (fa) "تاریخ ساخت: " else "Created: ") + d.accountCreatedAt.take(16), color = Color.White, fontSize = 11.sp)
+                        Text((if (fa) "آخرین فعالیت: " else "Last activity: ") + (d.lastActivityAt?.take(16) ?: "—"), color = Color.White, fontSize = 11.sp)
+                        Text((if (fa) "نشست‌های فعال: " else "Active sessions: ") + d.activeSessions, color = Color.White, fontSize = 11.sp)
+                        Text((if (fa) "پیام‌ها: " else "Messages: ") + d.messagesSent + " • " + (if (fa) "کانال‌ها: " else "Channels: ") + d.channelsJoined, color = Color.White, fontSize = 11.sp)
+                    }
+                    Text(if (fa) "مدت تعلیق" else "Suspension duration", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        listOf(1, 6, 12, 24, 72, 168).forEach { h ->
+                            TextButton(onClick = { suspensionHours = h }) { Text(if (h < 72) "${h}h" else "${h/24}d", color = if (suspensionHours == h) palette.accent else palette.muted, fontSize = 9.sp) }
+                        }
+                    }
+                    Text(if (fa) "کانال‌های عضو" else "Channels", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    if (selectedAdminChannels.isEmpty() && !adminDetailLoading) Text(if (fa) "عضو هیچ کانالی نیست." else "No channel memberships.", color = palette.muted, fontSize = 10.sp)
+                    selectedAdminChannels.forEach { ch ->
+                        Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(8.dp)).padding(8.dp)) {
+                            Text(ch.channelName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (ch.isSuspended) Text((if (fa) "تعلیق تا: " else "Suspended until: ") + (ch.suspensionExpiresAt?.take(16) ?: ""), color = Color(0xFFFF9999), fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(enabled = !moderationLoading, onClick = { scope.launch {
+                                    moderationLoading = true
+                                    val result = withContext(Dispatchers.IO) {
+                                        if (ch.isSuspended) MessagingRepository.unsuspendChannelMember(accessToken, ch.channelId, member.username)
+                                        else MessagingRepository.suspendChannelMember(accessToken, ch.channelId, member.username, suspensionHours, moderationReason.ifBlank { "Admin moderation" })
+                                    }
+                                    moderationStatus = result.error.orEmpty().ifBlank { if (fa) "تعلیق به‌روزرسانی شد." else "Suspension updated." }
+                                    val latest = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberChannels(accessToken, member.userId) }
+                                    selectedAdminChannels = latest.value.orEmpty()
+                                    moderationLoading = false
+                                } }) { Text(if (ch.isSuspended) { if (fa) "لغو تعلیق" else "Unsuspend" } else { if (fa) "تعلیق" else "Suspend" }, fontSize = 9.sp) }
+                                TextButton(enabled = !moderationLoading, onClick = { scope.launch {
+                                    moderationLoading = true
+                                    val result = withContext(Dispatchers.IO) {
+                                        if (ch.isSuspended) MessagingRepository.adminRestoreMemberToChannel(accessToken, ch.channelId, member.userId)
+                                        else MessagingRepository.adminRemoveMemberFromChannel(accessToken, ch.channelId, member.userId)
+                                    }
+                                    moderationStatus = result.error.orEmpty().ifBlank { if (ch.isSuspended) "Member restored." else "Member removed." }
+                                    val latest = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberChannels(accessToken, member.userId) }
+                                    selectedAdminChannels = latest.value.orEmpty()
+                                    moderationLoading = false
+                                } }) { Text(if (fa) "اخراج/بازگردانی" else "Remove/restore", color = Color(0xFFFFA0A0), fontSize = 9.sp) }
+                            }
+                        }
+                    }
+                    Button(enabled = !moderationLoading, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (member.isBlocked) palette.accent else Color(0xFF9B3038)),
+                        onClick = { scope.launch {
+                            moderationLoading = true
+                            val result = withContext(Dispatchers.IO) { MessagingRepository.setMemberBlocked(accessToken, member.username, !member.isBlocked, moderationReason) }
+                            moderationStatus = result.error.orEmpty().ifBlank { if (member.isBlocked) "App access restored." else "App access blocked." }
+                            val latest = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
+                            adminMembers = latest.value.orEmpty()
+                            selectedAdminMember = latest.value?.firstOrNull { it.userId == member.userId }
+                            val detail = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberDetail(accessToken, member.userId) }
+                            selectedAdminDetail = detail.value
+                            moderationLoading = false
+                        } }) { Text(if (member.isBlocked) { if (fa) "بازگرداندن دسترسی برنامه" else "Restore app access" } else { if (fa) "قفل‌کردن کل برنامه" else "Block app access" }) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedAdminMember = null }) { Text(if (fa) "بستن" else "Close") } }
         )
     }
 
