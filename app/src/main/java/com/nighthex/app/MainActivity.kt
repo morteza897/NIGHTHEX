@@ -2571,6 +2571,10 @@ private fun ConversationScreen(
                         val uploadLength = prepared.length
                         attachmentMime = uploadMime
                         attachmentName = uploadName
+                        if (uploadLength > 50L * 1024L * 1024L) {
+                            prepared.file?.delete()
+                            error(if (fa) "حجم فایل نباید بیشتر از ۵۰ مگابایت باشد." else "Attachments cannot exceed 50 MB.")
+                        }
                         val input = prepared.file?.inputStream()
                             ?: context.contentResolver.openInputStream(uri)
                             ?: error("فایل قابل خواندن نیست.")
@@ -2578,8 +2582,10 @@ private fun ConversationScreen(
                             MessagingRepository.uploadChatAttachment(
                                 accessToken, userId, input, uploadLength, uploadMime, uploadName
                             ) { sentBytes, totalBytes ->
-                                if (totalBytes > 0L) transferProgress =
-                                    (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                if (totalBytes > 0L) {
+                                    val progress = (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                    scope.launch { transferProgress = progress }
+                                }
                             }
                         } finally {
                             prepared.file?.delete()
@@ -2597,6 +2603,11 @@ private fun ConversationScreen(
                             "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text, path, mime, name, replyTarget?.id)
                             "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text, path, mime, name, replyTarget?.id)
                             else -> MessagingRepository.sendConversationMessage(accessToken, entry.id, userId, text, path, mime, name, replyTarget?.id)
+                        }
+                    }
+                    if (!sent.isSuccess && uploaded?.value != null) {
+                        withContext(Dispatchers.IO) {
+                            MessagingRepository.deleteChatAttachment(accessToken, uploaded.value!!)
                         }
                     }
                     if (sent.isSuccess) {
