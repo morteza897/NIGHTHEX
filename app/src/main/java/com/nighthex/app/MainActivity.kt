@@ -2883,7 +2883,7 @@ private fun SettingsScreen(
         cloudLoading = false
     }
 
-    var pendingDownloadName by remember { mutableStateOf("") }
+
     val cloudSavePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -2917,13 +2917,17 @@ private fun SettingsScreen(
             val latestFiles = withContext(Dispatchers.IO) {
                 CloudStorageRepository.listFiles(accessToken, userId)
             }
-            if (latestFiles.value != null) cloudFiles = latestFiles.value.orEmpty()
-            if (latestFiles.value?.any { it.name == selectedName } == true) {
-                pendingCloudUploadUri = uri
-                pendingCloudUploadName = selectedName
-                showReplaceCloudFileDialog = true
+            if (latestFiles.value == null) {
+                cloudStatus = latestFiles.error ?: if (fa) "فهرست فایل‌ها دریافت نشد؛ بارگذاری لغو شد." else "Could not verify existing files; upload cancelled."
             } else {
-                uploadCloudFile(uri, false)
+                cloudFiles = latestFiles.value.orEmpty()
+                if (latestFiles.value.any { it.name == selectedName }) {
+                    pendingCloudUploadUri = uri
+                    pendingCloudUploadName = selectedName
+                    showReplaceCloudFileDialog = true
+                } else {
+                    uploadCloudFile(uri, false)
+                }
             }
         }
     }
