@@ -4,6 +4,7 @@ set file_size_limit = 52428800
 where id = 'nighthex-chat-media';
 
 drop policy if exists "NIGHTHEX members upload own chat media" on storage.objects;
+drop policy if exists "Active NIGHTHEX members upload own chat media" on storage.objects;
 create policy "Active NIGHTHEX members upload own chat media"
 on storage.objects
 for insert to authenticated
