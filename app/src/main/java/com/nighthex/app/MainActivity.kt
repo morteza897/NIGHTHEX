@@ -2361,17 +2361,29 @@ private fun ConversationScreen(
                                 "apikey" to SupabaseConfig.PUBLISHABLE_KEY,
                                 "Authorization" to "Bearer $accessToken"
                             )
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(top = 8.dp)) {
+                            var videoAspectRatio by remember(videoSourceKey) { mutableStateOf(16f / 9f) }
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(max = 300.dp)
+                                    .aspectRatio(videoAspectRatio, matchHeightConstraintsFirst = true)
+                                    .padding(top = 8.dp)
+                            ) {
                             AndroidView(
                                 modifier = Modifier.fillMaxSize(),
                                 factory = { viewContext ->
                                     VideoView(viewContext).apply {
+                                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                         val controller = MediaController(viewContext)
                                         controller.setAnchorView(this)
                                         setMediaController(controller)
                                         tag = videoSourceKey
                                         setVideoURI(Uri.parse(videoUrl), videoHeaders)
-                                        setOnPreparedListener { player -> player.start() }
+                                        setOnPreparedListener { player ->
+                                            if (player.videoWidth > 0 && player.videoHeight > 0) {
+                                                videoAspectRatio = player.videoWidth.toFloat() / player.videoHeight.toFloat()
+                                            }
+                                            player.start()
+                                        }
                                     }
                                 },
                                 update = { videoView ->
@@ -2379,6 +2391,12 @@ private fun ConversationScreen(
                                         videoView.stopPlayback()
                                         videoView.tag = videoSourceKey
                                         videoView.setVideoURI(Uri.parse(videoUrl), videoHeaders)
+                                        videoView.setOnPreparedListener { player ->
+                                            if (player.videoWidth > 0 && player.videoHeight > 0) {
+                                                videoAspectRatio = player.videoWidth.toFloat() / player.videoHeight.toFloat()
+                                            }
+                                            player.start()
+                                        }
                                     }
                                 }
                             )
