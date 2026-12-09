@@ -1770,6 +1770,12 @@ private fun ConversationScreen(
     var channelDetailsLoading by remember { mutableStateOf(false) }
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
+    var groupManageAllowed by remember { mutableStateOf(false) }
+    var groupManageDialog by remember { mutableStateOf(false) }
+    var groupManageLoading by remember { mutableStateOf(false) }
+    var groupManageStatus by remember { mutableStateOf("") }
+    var groupMemberUsername by remember { mutableStateOf("") }
+    var groupMembers by remember { mutableStateOf<List<ConversationMember>>(emptyList()) }
     var transferProgress by remember { mutableFloatStateOf(0f) }
     var transferMessageId by remember { mutableStateOf<String?>(null) }
     var transferKind by remember { mutableStateOf("") }
@@ -1993,6 +1999,17 @@ private fun ConversationScreen(
         pendingCaptureUri = uri
         return uri
     }
+    LaunchedEffect(entry.id, accessToken, userId) {
+        groupManageAllowed = false
+        if (entry.type == "conversation") {
+            val info = withContext(Dispatchers.IO) {
+                MessagingRepository.loadConversationInfo(accessToken, entry.id)
+            }
+            groupManageAllowed = info.value?.let {
+                it.kind == "group" && it.createdBy == userId
+            } == true
+        }
+    }
     LaunchedEffect(entry.id, accessToken, messagesRetry) {
         if (accessToken.isNotBlank()) {
             messagesLoading = rows.isEmpty()
@@ -2070,6 +2087,28 @@ private fun ConversationScreen(
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
+        if (groupManageAllowed) {
+            TextButton(
+                enabled = !groupManageLoading,
+                onClick = {
+                    scope.launch {
+                        groupManageLoading = true
+                        groupManageStatus = ""
+                        val result = withContext(Dispatchers.IO) {
+                            MessagingRepository.loadConversationMembers(accessToken, entry.id)
+                        }
+                        groupMembers = result.value.orEmpty()
+                        groupManageStatus = result.error.orEmpty()
+                        groupManageDialog = true
+                        groupManageLoading = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (fa) "⚙ مدیریت اعضای گروه" else "⚙ Manage group members",
+                    color = palette.accent, fontSize = 12.sp)
+            }
+        }
         if (entry.type == "main") {
             TextButton(
                 onClick = {
@@ -2915,6 +2954,113 @@ private fun ConversationScreen(
                     }
                 }
             }
+        )
+    }
+    if (groupManageDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!groupManageLoading) groupManageDialog = false },
+            title = {
+                Text(if (fa) "مدیریت اعضای گروه" else "Manage group members",
+                    color = palette.accent, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (fa) "فقط سازنده گروه می‌تواند اعضا را اضافه یا حذف کند."
+                        else "Only the group creator can add or remove members.",
+                        color = palette.muted, fontSize = 10.sp
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = groupMemberUsername,
+                            onValueChange = { groupMemberUsername = it.filter { ch ->
+                                ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
+                            }.take(24).lowercase() },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text(if (fa) "شناسه عضو جدید" else "New member username") },
+                            enabled = !groupManageLoading
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(
+                            enabled = !groupManageLoading && groupMemberUsername.length in 3..24,
+                            onClick = {
+                                scope.launch {
+                                    groupManageLoading = true
+                                    val added = withContext(Dispatchers.IO) {
+                                        MessagingRepository.addConversationMember(
+                                            accessToken, entry.id, groupMemberUsername
+                                        )
+                                    }
+                                    if (added.isSuccess) {
+                                        groupMemberUsername = ""
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            MessagingRepository.loadConversationMembers(accessToken, entry.id)
+                                        }
+                                        groupMembers = refreshed.value.orEmpty()
+                                        groupManageStatus = if (fa) "عضو به گروه اضافه شد." else "Member added to group."
+                                    } else {
+                                        groupManageStatus = added.error.orEmpty()
+                                    }
+                                    groupManageLoading = false
+                                }
+                            }
+                        ) { Text(if (groupManageLoading) "…" else if (fa) "افزودن" else "Add") }
+                    }
+                    Divider(color = palette.border)
+                    groupMembers.forEach { member ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName.ifBlank { member.username },
+                                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("@${member.username} · ${member.role}",
+                                    color = palette.muted, fontSize = 10.sp)
+                            }
+                            if (member.role != "owner") {
+                                TextButton(
+                                    enabled = !groupManageLoading,
+                                    onClick = {
+                                        scope.launch {
+                                            groupManageLoading = true
+                                            val removed = withContext(Dispatchers.IO) {
+                                                MessagingRepository.removeConversationMember(
+                                                    accessToken, entry.id, member.userId
+                                                )
+                                            }
+                                            if (removed.isSuccess) {
+                                                groupMembers = groupMembers.filterNot { it.userId == member.userId }
+                                                groupManageStatus = if (fa) "عضو از گروه حذف شد." else "Member removed from group."
+                                            } else {
+                                                groupManageStatus = removed.error.orEmpty()
+                                            }
+                                            groupManageLoading = false
+                                        }
+                                    }
+                                ) { Text(if (fa) "حذف" else "Remove", color = Color(0xFFFF7777), fontSize = 10.sp) }
+                            }
+                        }
+                    }
+                    if (groupManageStatus.isNotBlank()) {
+                        Text(groupManageStatus, color = palette.muted, fontSize = 10.sp)
+                    }
+                    if (groupManageLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { groupManageDialog = false }, enabled = !groupManageLoading) {
+                    Text(if (fa) "بستن" else "Close")
+                }
+            },
+            containerColor = palette.surface
         )
     }
 }
