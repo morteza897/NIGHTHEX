@@ -1842,6 +1842,11 @@ private fun ConversationScreen(
     gallerySaveAction.value = ::saveAttachmentToGallery
     downloadAction.value = ::downloadAttachment
     var showAttachmentMenu by remember { mutableStateOf(false) }
+    var showPollComposer by remember { mutableStateOf(false) }
+    var pollQuestionDraft by remember { mutableStateOf("") }
+    var pollOptionDrafts by remember { mutableStateOf(listOf("", "", "", "")) }
+    var pollBusy by remember { mutableStateOf(false) }
+    var pollVotes by remember { mutableStateOf<Map<String, PollVoteSummary>>(emptyMap()) }
     var showCameraOptions by remember { mutableStateOf(false) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -1933,6 +1938,16 @@ private fun ConversationScreen(
             }
             result.value?.let { senderProfiles = it }
         }
+    }
+    val pollIdsKey = rows.filter { MessagingRepository.parsePollBody(it.body) != null }
+        .map { it.id }.sorted().joinToString(",")
+    LaunchedEffect(accessToken, entry.type, pollIdsKey) {
+        if (accessToken.isNotBlank() && pollIdsKey.isNotBlank()) {
+            val result = withContext(Dispatchers.IO) {
+                MessagingRepository.loadPollVotes(accessToken, entry.type, pollIdsKey.split(","), userId)
+            }
+            result.value?.let { pollVotes = it }
+        } else pollVotes = emptyMap()
     }
     LaunchedEffect(accessToken, entry.type, messageIdsKey) {
         if (accessToken.isNotBlank() && messageIdsKey.isNotBlank()) {
@@ -2104,7 +2119,67 @@ private fun ConversationScreen(
                             }
                         }
                     }
-                    if (message.body.isNotBlank() && !message.body.startsWith("NIGHTHEX_STICKER:")) {
+                    val poll = remember(message.id, message.body) {
+                        MessagingRepository.parsePollBody(message.body)
+                    }
+                    if (poll != null) {
+                        val summary = pollVotes[message.id] ?: PollVoteSummary(emptyMap(), null)
+                        val totalVotes = summary.counts.values.sum()
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                .background(Color(0x22000000), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(if (fa) "نظرسنجی" else "Poll",
+                                color = palette.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(poll.question, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            poll.options.forEachIndexed { optionIndex, option ->
+                                val count = summary.counts[optionIndex] ?: 0
+                                val selected = summary.myOption == optionIndex
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                pollBusy = true
+                                                val result = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.voteOnPoll(
+                                                        accessToken, entry.type, message.id, userId, optionIndex
+                                                    )
+                                                }
+                                                if (result.isSuccess) {
+                                                    val refreshed = withContext(Dispatchers.IO) {
+                                                        MessagingRepository.loadPollVotes(
+                                                            accessToken, entry.type, listOf(message.id), userId
+                                                        )
+                                                    }
+                                                    refreshed.value?.let { pollVotes = pollVotes + it }
+                                                    status = ""
+                                                } else status = result.error.orEmpty()
+                                                pollBusy = false
+                                            }
+                                        },
+                                        enabled = !pollBusy,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(option, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                                        if (selected) Text("✓ ", color = palette.accent)
+                                        Text(count.toString(), color = palette.muted)
+                                    }
+                                    if (totalVotes > 0) {
+                                        LinearProgressIndicator(
+                                            progress = { count.toFloat() / totalVotes.toFloat() },
+                                            modifier = Modifier.fillMaxWidth().height(3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                if (fa) "\$totalVotes رأی" else "\$totalVotes votes",
+                                color = palette.muted, fontSize = 10.sp
+                            )
+                        }
+                    } else if (message.body.isNotBlank() && !message.body.startsWith("NIGHTHEX_STICKER:")) {
                         Text(message.body, color = Color.White, fontSize = 13.sp)
                     }
                     val attachmentPath = message.attachmentPath
@@ -2268,6 +2343,12 @@ private fun ConversationScreen(
             ) {
                 Text("＋", color = palette.accent, fontSize = 23.sp)
             }
+            TextButton(
+                enabled = !attachmentBusy,
+                onClick = { showPollComposer = true }
+            ) {
+                Text("▤", color = palette.accent, fontSize = 21.sp)
+            }
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
                 modifier = Modifier.weight(1f), singleLine = true,
                 placeholder = { Text(if (fa) "پیام بنویس..." else "Write a message...") })
@@ -2358,6 +2439,91 @@ private fun ConversationScreen(
             }
         }
     }
+    if (showPollComposer) {
+        val validOptions = pollOptionDrafts.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        AlertDialog(
+            onDismissRequest = { if (!pollBusy) showPollComposer = false },
+            title = { Text(if (fa) "نظرسنجی جدید" else "New poll", color = Color.White) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = pollQuestionDraft,
+                        onValueChange = { pollQuestionDraft = it.take(180) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (fa) "سؤال نظرسنجی" else "Poll question") },
+                        singleLine = false
+                    )
+                    pollOptionDrafts.forEachIndexed { index, option ->
+                        OutlinedTextField(
+                            value = option,
+                            onValueChange = { value ->
+                                pollOptionDrafts = pollOptionDrafts.toMutableList().also {
+                                    it[index] = value.take(80)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (fa) "گزینه \${index + 1}" else "Option \${index + 1}") },
+                            singleLine = true
+                        )
+                    }
+                    Text(
+                        if (fa) "حداقل دو گزینه لازم است. هر نفر یک رأی دارد و می‌تواند رأی خود را تغییر دهد."
+                        else "At least two options. Each person has one vote and can change it.",
+                        color = palette.muted, fontSize = 10.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !pollBusy && pollQuestionDraft.isNotBlank() && validOptions.size >= 2,
+                    onClick = {
+                        val body = MessagingRepository.createPollBody(pollQuestionDraft, validOptions)
+                        scope.launch {
+                            pollBusy = true
+                            val sent = withContext(Dispatchers.IO) {
+                                when (entry.type) {
+                                    "main" -> MessagingRepository.sendMainChannelPost(
+                                        accessToken, userId, body, replyToMessageId = replyTarget?.id
+                                    )
+                                    "channel" -> MessagingRepository.sendChannelPost(
+                                        accessToken, entry.id, userId, body, replyToMessageId = replyTarget?.id
+                                    )
+                                    else -> MessagingRepository.sendConversationMessage(
+                                        accessToken, entry.id, userId, body, replyToMessageId = replyTarget?.id
+                                    )
+                                }
+                            }
+                            if (sent.isSuccess) {
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    when (entry.type) {
+                                        "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
+                                        "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
+                                        else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
+                                    }
+                                }
+                                refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                                pollQuestionDraft = ""
+                                pollOptionDrafts = listOf("", "", "", "")
+                                replyTarget = null
+                                showPollComposer = false
+                                status = ""
+                            } else status = sent.error.orEmpty()
+                            pollBusy = false
+                        }
+                    }
+                ) { Text(if (pollBusy) "…" else if (fa) "ساخت نظرسنجی" else "Create poll") }
+            },
+            dismissButton = {
+                TextButton(enabled = !pollBusy, onClick = { showPollComposer = false }) {
+                    Text(if (fa) "انصراف" else "Cancel", color = palette.muted)
+                }
+            },
+            containerColor = palette.surface
+        )
+    }
     if (showAttachmentMenu) {
         AlertDialog(
             onDismissRequest = { showAttachmentMenu = false },
@@ -2434,7 +2600,7 @@ private fun ConversationScreen(
     }
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
-        val canEdit = message.senderId == userId
+        val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
         val canDelete = canEdit || (isAdmin && entry.type == "main")
         AlertDialog(
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
