@@ -3037,6 +3037,64 @@ private fun SettingsScreen(
         )
     }
 
+    selectedReportForSuspension?.let { report ->
+        AlertDialog(
+            onDismissRequest = { if (!moderationLoading) selectedReportForSuspension = null },
+            title = { Text(if (fa) "تعلیق عضو از کانال" else "Suspend channel member") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (fa) "عضو @${report.reportedUsername} فقط از کانال ${report.channelName} تعلیق می‌شود؛ حساب کلی او مسدود نخواهد شد."
+                        else "@${report.reportedUsername} will be suspended from ${report.channelName} only; their whole account will remain active.",
+                        color = palette.muted, fontSize = 11.sp)
+                    OutlinedTextField(value = suspensionReason, onValueChange = { suspensionReason = it.take(500) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text(if (fa) "دلیل تعلیق" else "Suspension reason") },
+                        minLines = 2, maxLines = 4)
+                    Text(if (fa) "مدت تعلیق را انتخاب کن:" else "Choose suspension duration:",
+                        color = Color.White, fontSize = 11.sp)
+                    listOf(1, 6, 12, 24, 72, 168).forEach { hours ->
+                        OutlinedButton(
+                            enabled = !moderationLoading && suspensionReason.trim().length >= 3,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { scope.launch {
+                                moderationLoading = true
+                                val result = withContext(Dispatchers.IO) {
+                                    MessagingRepository.suspendChannelMember(
+                                        accessToken, report.channelId, report.reportedUsername, hours, suspensionReason)
+                                }
+                                if (result.isSuccess) {
+                                    withContext(Dispatchers.IO) {
+                                        MessagingRepository.setMessageReportStatus(accessToken, report.reportId, "action_taken")
+                                    }
+                                    val latest = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                                    messageReports = latest.value.orEmpty()
+                                    moderationStatus = if (fa) "عضو به مدت $hours ساعت از کانال تعلیق شد." else "Member suspended for $hours hours."
+                                    selectedReportForSuspension = null
+                                } else moderationStatus = result.error.orEmpty()
+                                moderationLoading = false
+                            } }
+                        ) {
+                            Text(when (hours) {
+                                1 -> if (fa) "۱ ساعت" else "1 hour"
+                                6 -> if (fa) "۶ ساعت" else "6 hours"
+                                12 -> if (fa) "۱۲ ساعت" else "12 hours"
+                                24 -> if (fa) "۲۴ ساعت" else "24 hours"
+                                72 -> if (fa) "۳ روز" else "3 days"
+                                else -> if (fa) "۷ روز" else "7 days"
+                            }, color = palette.accent)
+                        }
+                    }
+                    if (moderationLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(20.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedReportForSuspension = null }, enabled = !moderationLoading) {
+                    Text(if (fa) "انصراف" else "Cancel")
+                }
+            }
+        )
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)
     ) {
@@ -3286,6 +3344,95 @@ private fun SettingsScreen(
                                     } else {
                                         if (fa) "اخراج از کانال" else "Remove from channel"
                                     }, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (fa) "گزارش‌های پیام‌ها" else "Message reports",
+                            color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (reportsLoading) "…" else "↻", color = palette.accent, fontSize = 20.sp,
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    reportsLoading = true
+                                    val loaded = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                                    messageReports = loaded.value.orEmpty()
+                                    if (loaded.error != null) moderationStatus = loaded.error
+                                    reportsLoading = false
+                                }
+                            }.padding(8.dp))
+                    }
+                    TextButton(onClick = { reportsExpanded = !reportsExpanded }) {
+                        Text(
+                            if (reportsExpanded) { if (fa) "بستن گزارش‌ها" else "Hide reports" }
+                            else if (fa) "نمایش گزارش‌ها (${messageReports.count { it.status == "pending" }})"
+                            else "Show reports (${messageReports.count { it.status == "pending" }})",
+                            color = palette.accent
+                        )
+                    }
+                    if (reportsExpanded) {
+                        if (reportsLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
+                        else if (messageReports.isEmpty()) Text(
+                            if (fa) "گزارشی ثبت نشده است." else "No message reports.",
+                            color = palette.muted, fontSize = 11.sp
+                        )
+                        messageReports.forEach { report ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                .background(palette.card, RoundedCornerShape(10.dp)).padding(10.dp)) {
+                                Text("${report.reportedDisplayName.ifBlank { report.reportedUsername }}  @${report.reportedUsername}",
+                                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(
+                                    if (fa) "گزارش‌دهنده: ${report.reporterDisplayName} (@${report.reporterUsername})"
+                                    else "Reported by: ${report.reporterDisplayName} (@${report.reporterUsername})",
+                                    color = palette.accent, fontSize = 10.sp)
+                                Text(
+                                    if (fa) "کانال: ${report.channelName} • وضعیت: ${report.status}"
+                                    else "Channel: ${report.channelName} • Status: ${report.status}",
+                                    color = palette.muted, fontSize = 10.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(if (fa) "متن پیام:" else "Message:", color = palette.muted, fontSize = 10.sp)
+                                Text(report.messageText.ifBlank { if (fa) "پیام بدون متن" else "Empty message" },
+                                    color = Color.White, fontSize = 11.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(if (fa) "دلیل گزارش:" else "Report reason:", color = palette.muted, fontSize = 10.sp)
+                                Text(report.reason, color = Color(0xFFFFB86B), fontSize = 11.sp)
+                                if (report.status == "pending") {
+                                    Spacer(Modifier.height(7.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !moderationLoading && report.channelId.isNotBlank() && report.reportedUsername.isNotBlank(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3038)),
+                                            onClick = { selectedReportForSuspension = report; suspensionReason = report.reason }
+                                        ) { Text(if (fa) "تعلیق عضو" else "Suspend", fontSize = 10.sp) }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f), enabled = !moderationLoading,
+                                            onClick = { scope.launch {
+                                                moderationLoading = true
+                                                val changed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.setMessageReportStatus(accessToken, report.reportId, "reviewed")
+                                                }
+                                                val latest = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                                                messageReports = latest.value.orEmpty()
+                                                moderationStatus = changed.error ?: latest.error.orEmpty()
+                                                moderationLoading = false
+                                            } }
+                                        ) { Text(if (fa) "بررسی شد" else "Reviewed", fontSize = 10.sp) }
+                                        OutlinedButton(
+                                            enabled = !moderationLoading,
+                                            onClick = { scope.launch {
+                                                moderationLoading = true
+                                                val changed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.setMessageReportStatus(accessToken, report.reportId, "dismissed")
+                                                }
+                                                val latest = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                                                messageReports = latest.value.orEmpty()
+                                                moderationStatus = changed.error ?: latest.error.orEmpty()
+                                                moderationLoading = false
+                                            } }
+                                        ) { Text(if (fa) "رد" else "Dismiss", fontSize = 10.sp) }
+                                    }
                                 }
                             }
                         }
