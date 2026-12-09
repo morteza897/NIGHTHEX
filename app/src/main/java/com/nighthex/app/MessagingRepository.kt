@@ -78,6 +78,23 @@ data class ChannelSuspension(
     val reason: String, val expiresAt: String
 )
 
+
+data class AccountActivity(
+    val accountCreatedAt: String, val lastActivityAt: String?,
+    val activeSessions: Long, val messagesSent: Long, val channelsJoined: Long
+)
+data class AdminMemberDetail(
+    val userId: String, val username: String, val displayName: String,
+    val accountCreatedAt: String, val lastActivityAt: String?,
+    val activeSessions: Long, val messagesSent: Long, val channelsJoined: Long,
+    val isBlocked: Boolean, val blockReason: String?
+)
+data class AdminMemberChannel(
+    val channelId: String, val channelName: String, val isPrivate: Boolean,
+    val joinedAt: String, val memberRole: String, val isSuspended: Boolean,
+    val suspensionExpiresAt: String?, val suspensionReason: String?
+)
+
 data class RepositoryResult<T>(
     val value: T? = null,
     val error: String? = null
@@ -1014,6 +1031,74 @@ object MessagingRepository {
             JSONObject().put("p_conversation_id", conversationId)
         )
         return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
+
+    fun loadMyAccountActivity(token: String): RepositoryResult<AccountActivity> {
+        val result = request("rpc/get_my_account_activity", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) return RepositoryResult(error = "Account activity is unavailable.")
+            val row = rows.getJSONObject(0)
+            RepositoryResult(value = AccountActivity(
+                accountCreatedAt = row.optString("account_created_at"),
+                lastActivityAt = row.optString("last_activity_at").takeIf { it.isNotBlank() && it != "null" },
+                activeSessions = row.optLong("active_sessions"),
+                messagesSent = row.optLong("messages_sent"),
+                channelsJoined = row.optLong("channels_joined")
+            ))
+        } catch (_: Exception) { RepositoryResult(error = "Account activity response could not be read.") }
+    }
+
+    fun loadAdminMemberDetail(token: String, userId: String): RepositoryResult<AdminMemberDetail> {
+        val result = request("rpc/admin_get_member_detail", token, "POST", JSONObject().put("p_user_id", userId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) return RepositoryResult(error = "Member not found.")
+            val row = rows.getJSONObject(0)
+            RepositoryResult(value = AdminMemberDetail(
+                userId = row.optString("user_id"), username = row.optString("username"),
+                displayName = row.optString("display_name"), accountCreatedAt = row.optString("account_created_at"),
+                lastActivityAt = row.optString("last_activity_at").takeIf { it.isNotBlank() && it != "null" },
+                activeSessions = row.optLong("active_sessions"), messagesSent = row.optLong("messages_sent"),
+                channelsJoined = row.optLong("channels_joined"), isBlocked = row.optBoolean("is_blocked"),
+                blockReason = row.optString("block_reason").takeIf { it.isNotBlank() && it != "null" }
+            ))
+        } catch (_: Exception) { RepositoryResult(error = "Member detail response could not be read.") }
+    }
+
+    fun loadAdminMemberChannels(token: String, userId: String): RepositoryResult<List<AdminMemberChannel>> {
+        val result = request("rpc/admin_list_member_channels", token, "POST", JSONObject().put("p_user_id", userId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                AdminMemberChannel(
+                    channelId = row.optString("channel_id"), channelName = row.optString("channel_name"),
+                    isPrivate = row.optBoolean("is_private"), joinedAt = row.optString("joined_at"),
+                    memberRole = row.optString("member_role"), isSuspended = row.optBoolean("is_suspended"),
+                    suspensionExpiresAt = row.optString("suspension_expires_at").takeIf { it.isNotBlank() && it != "null" },
+                    suspensionReason = row.optString("suspension_reason").takeIf { it.isNotBlank() && it != "null" }
+                )
+            })
+        } catch (_: Exception) { RepositoryResult(error = "Member channels response could not be read.") }
+    }
+
+    fun adminRemoveMemberFromChannel(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/admin_remove_member_from_channel", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId).put("p_reason", JSONObject.NULL))
+        return if (result.isSuccess) RepositoryResult(value = result.value?.trim()?.equals("true", true) == true)
+        else RepositoryResult(error = result.error)
+    }
+
+    fun adminRestoreMemberToChannel(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/admin_restore_member_to_channel", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId))
+        return if (result.isSuccess) RepositoryResult(value = result.value?.trim()?.equals("true", true) == true)
         else RepositoryResult(error = result.error)
     }
 
