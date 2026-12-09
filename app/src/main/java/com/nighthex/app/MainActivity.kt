@@ -2872,6 +2872,11 @@ private fun SettingsScreen(
     var managementExpanded by remember { mutableStateOf(false) }
     var adminMembers by remember { mutableStateOf<List<AdminMember>>(emptyList()) }
     var adminMembersLoading by remember { mutableStateOf(false) }
+    var reportsExpanded by remember { mutableStateOf(false) }
+    var messageReports by remember { mutableStateOf<List<MessageReport>>(emptyList()) }
+    var reportsLoading by remember { mutableStateOf(false) }
+    var selectedReportForSuspension by remember { mutableStateOf<MessageReport?>(null) }
+    var suspensionReason by remember { mutableStateOf("") }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
     var devicesExpanded by remember { mutableStateOf(false) }
@@ -2886,10 +2891,14 @@ private fun SettingsScreen(
             while (true) {
                 delay(60_000L)
                 adminMembersLoading = true
+                reportsLoading = true
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
                 adminMembers = result.value.orEmpty()
-                moderationStatus = result.error.orEmpty()
+                val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                messageReports = reports.value.orEmpty()
+                moderationStatus = result.error ?: reports.error.orEmpty()
                 adminMembersLoading = false
+                reportsLoading = false
             }
         }
     }
@@ -3153,10 +3162,14 @@ private fun SettingsScreen(
                 managementExpanded = !managementExpanded
                 if (managementExpanded) scope.launch {
                     adminMembersLoading = true
+                    reportsLoading = true
                     val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
                     adminMembers = result.value.orEmpty()
-                    moderationStatus = result.error.orEmpty()
+                    val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                    messageReports = reports.value.orEmpty()
+                    moderationStatus = result.error ?: reports.error.orEmpty()
                     adminMembersLoading = false
+                    reportsLoading = false
                 }
             }
             if (managementExpanded) {
