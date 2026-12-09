@@ -3107,7 +3107,7 @@ private fun SettingsScreen(
                             Text(ch.channelName + if (ch.isMember) "" else if (fa) " • عضو نیست" else " • not a member", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             if (ch.isSuspended) Text((if (fa) "تعلیق تا: " else "Suspended until: ") + (ch.suspensionExpiresAt?.take(16) ?: ""), color = Color(0xFFFF9999), fontSize = 10.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(enabled = !moderationLoading, onClick = { scope.launch {
+                                TextButton(enabled = !moderationLoading && (ch.isMember || ch.isSuspended), onClick = { scope.launch {
                                     moderationLoading = true
                                     val result = withContext(Dispatchers.IO) {
                                         if (ch.isSuspended) MessagingRepository.unsuspendChannelMember(accessToken, ch.channelId, member.username)
@@ -3124,7 +3124,7 @@ private fun SettingsScreen(
                                         if (ch.isMember) MessagingRepository.adminRemoveMemberFromChannel(accessToken, ch.channelId, member.userId)
                                         else MessagingRepository.adminRestoreMemberToChannel(accessToken, ch.channelId, member.userId)
                                     }
-                                    moderationStatus = result.error.orEmpty().ifBlank { if (ch.isSuspended) "Member restored." else "Member removed." }
+                                    moderationStatus = result.error.orEmpty().ifBlank { if (ch.isMember) "Member removed." else "Member restored." }
                                     val latest = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMemberChannels(accessToken, member.userId) }
                                     selectedAdminChannels = latest.value.orEmpty()
                                     moderationLoading = false
