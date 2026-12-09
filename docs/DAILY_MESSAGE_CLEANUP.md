@@ -7,7 +7,7 @@
 - The UI displays the red floating countdown during the final 15 minutes.
 - Database cleanup deletes rows with `created_at` earlier than the current Tehran midnight from `public.messages` and `public.channel_posts`.
 - If a scheduled run is delayed, content created after the new Tehran midnight is retained.
-- The local Saved Messages list is cleared on the first app check after the Tehran date changes. The app checks immediately on entry/resume and every 15 seconds while the messaging shell is active. The per-account encrypted cache and its Android Keystore key are removed together; first-run initialization preserves existing saved notes.
+- Personal Saved Messages, their encrypted attachments, and app-private saved files are explicitly excluded from midnight cleanup. Only shared chat messages/channel posts and objects in `nighthex-chat-media` are purged.
 - Local Downloads and screenshots are not deleted.
 
 ## Server media cleanup
