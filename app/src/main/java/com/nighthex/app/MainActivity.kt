@@ -28,9 +28,6 @@ import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.ImageLoader
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.CachePolicy
@@ -1655,17 +1652,7 @@ private fun ConversationScreen(
     var actionLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
-    var showStickerPicker by remember { mutableStateOf(false) }
     var attachmentBusy by remember { mutableStateOf(false) }
-    val gifImageLoader = remember(context) {
-        ImageLoader.Builder(context).components {
-            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory())
-            else add(GifDecoder.Factory())
-        }.build()
-    }
-    val gifPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) selectedAttachment = uri
-    }
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
     var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
@@ -2117,13 +2104,7 @@ private fun ConversationScreen(
                             }
                         }
                     }
-                    val stickerPrefix = "NIGHTHEX_STICKER:"
-                    val sticker = message.body.takeIf { it.startsWith(stickerPrefix) }
-                        ?.removePrefix(stickerPrefix)
-                    if (sticker != null) {
-                        Text(sticker, color = Color.White, fontSize = 54.sp,
-                            modifier = Modifier.padding(vertical = 4.dp))
-                    } else if (message.body.isNotBlank()) {
+                    if (message.body.isNotBlank() && !message.body.startsWith("NIGHTHEX_STICKER:")) {
                         Text(message.body, color = Color.White, fontSize = 13.sp)
                     }
                     val attachmentPath = message.attachmentPath
@@ -2137,7 +2118,7 @@ private fun ConversationScreen(
                                 .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
                                 .crossfade(true).build()
                             Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                AsyncImage(model = imageRequest, imageLoader = gifImageLoader,
+                                AsyncImage(model = imageRequest, 
                                     contentDescription = message.attachmentName,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
@@ -2287,12 +2268,6 @@ private fun ConversationScreen(
             ) {
                 Text("＋", color = palette.accent, fontSize = 23.sp)
             }
-            TextButton(
-                enabled = !attachmentBusy,
-                onClick = { showStickerPicker = true }
-            ) {
-                Text("☺", color = palette.accent, fontSize = 21.sp)
-            }
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
                 modifier = Modifier.weight(1f), singleLine = true,
                 placeholder = { Text(if (fa) "پیام بنویس..." else "Write a message...") })
@@ -2383,35 +2358,6 @@ private fun ConversationScreen(
             }
         }
     }
-    if (showStickerPicker) {
-        val stickers = listOf("😀", "😂", "🥰", "😎", "😭", "😡", "🤔", "🤩", "👋", "❤️", "👍", "🔥")
-        AlertDialog(
-            onDismissRequest = { showStickerPicker = false },
-            title = { Text(if (fa) "استیکرها" else "Stickers", color = Color.White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    stickers.chunked(4).forEach { group ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            group.forEach { sticker ->
-                                TextButton(onClick = {
-                                    draft = "NIGHTHEX_STICKER:$sticker"
-                                    showStickerPicker = false
-                                }) {
-                                    Text(sticker, fontSize = 30.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showStickerPicker = false }) {
-                    Text(if (fa) "بستن" else "Close", color = palette.accent)
-                }
-            },
-            containerColor = palette.surface
-        )
-    }
     if (showAttachmentMenu) {
         AlertDialog(
             onDismissRequest = { showAttachmentMenu = false },
@@ -2440,16 +2386,6 @@ private fun ConversationScreen(
                         }
                     ) {
                         Text(if (fa) "🖼  انتخاب از گالری" else "🖼  Choose from gallery",
-                            color = palette.accent)
-                    }
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            showAttachmentMenu = false
-                            gifPicker.launch(arrayOf("image/gif"))
-                        }
-                    ) {
-                        Text(if (fa) "🎞  انتخاب GIF متحرک" else "🎞  Choose animated GIF",
                             color = palette.accent)
                     }
                     TextButton(
