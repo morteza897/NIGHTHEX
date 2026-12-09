@@ -531,17 +531,6 @@ private fun MessagingShell(
     val savedMessages = remember(userId) {
         mutableStateListOf<String>().apply { addAll(SavedMessagesStore.load(context, userId)) }
     }
-    LaunchedEffect(userId, appResumeCounter) {
-        while (true) {
-            val cleared = withContext(Dispatchers.IO) {
-                SavedMessagesStore.clearIfTehranDayChanged(
-                    context, userId, System.currentTimeMillis()
-                )
-            }
-            if (cleared) savedMessages.clear()
-            delay(15_000L)
-        }
-    }
 
     Scaffold(
         containerColor = palette.background,
