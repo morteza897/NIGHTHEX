@@ -14,8 +14,8 @@ class MediaUploadOptimizerTest {
         assertTrue(MediaUploadOptimizer.shouldOptimizeImage(1_000_000L, 4000, 3000))
     }
 
-    @Test fun videosAreOptimizedOnlyAboveConservativeSizeThreshold() {
+    @Test fun videoPreparationAvoidsSlowPreUploadTranscoding() {
         assertFalse(MediaUploadOptimizer.shouldOptimizeVideo(10_000_000L))
-        assertTrue(MediaUploadOptimizer.shouldOptimizeVideo(20_000_000L))
+        assertFalse(MediaUploadOptimizer.shouldOptimizeVideo(200_000_000L))
     }
 }
