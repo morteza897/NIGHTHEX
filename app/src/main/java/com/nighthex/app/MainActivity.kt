@@ -1943,10 +1943,13 @@ private fun ConversationScreen(
         .map { it.id }.sorted().joinToString(",")
     LaunchedEffect(accessToken, entry.type, pollIdsKey) {
         if (accessToken.isNotBlank() && pollIdsKey.isNotBlank()) {
-            val result = withContext(Dispatchers.IO) {
-                MessagingRepository.loadPollVotes(accessToken, entry.type, pollIdsKey.split(","), userId)
+            while (true) {
+                val result = withContext(Dispatchers.IO) {
+                    MessagingRepository.loadPollVotes(accessToken, entry.type, pollIdsKey.split(","), userId)
+                }
+                result.value?.let { pollVotes = it }
+                delay(7000)
             }
-            result.value?.let { pollVotes = it }
         } else pollVotes = emptyMap()
     }
     LaunchedEffect(accessToken, entry.type, messageIdsKey) {
