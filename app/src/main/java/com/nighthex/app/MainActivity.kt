@@ -3621,7 +3621,10 @@ private fun SettingsScreen(
                                 val refreshed = withContext(Dispatchers.IO) {
                                     MessagingRepository.loadChannelSuspensions(accessToken, targetChannelId)
                                 }
-                                if (targetChannelId == MessagingRepository.mainChannelId(accessToken).value) {
+                                val mainChannelId = withContext(Dispatchers.IO) {
+                                    MessagingRepository.mainChannelId(accessToken)
+                                }.value
+                                if (targetChannelId == mainChannelId) {
                                     activeChannelSuspensions = refreshed.value.orEmpty()
                                 }
                                 val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
