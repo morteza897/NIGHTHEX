@@ -1020,6 +1020,11 @@ private fun InboxScreen(
     var membersLoading by remember { mutableStateOf(true) }
     var memberChatError by remember { mutableStateOf("") }
     var openingMemberId by remember { mutableStateOf<String?>(null) }
+    var groupDialogOpen by remember { mutableStateOf(false) }
+    var groupTitleDraft by remember { mutableStateOf("") }
+    var groupMembersDraft by remember { mutableStateOf("") }
+    var groupCreating by remember { mutableStateOf(false) }
+    var groupCreateError by remember { mutableStateOf("") }
     val inboxScope = rememberCoroutineScope()
     LaunchedEffect(accessToken) {
         membersLoading = true
@@ -1074,6 +1079,23 @@ private fun InboxScreen(
             subtitle = if (fa) "فضای خصوصی و شخصی تو" else "Your private personal space",
             symbol = "☆", pinned = false, palette = palette, onClick = onOpenSaved
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    groupTitleDraft = ""
+                    groupMembersDraft = ""
+                    groupCreateError = ""
+                    groupDialogOpen = true
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            ) {
+                Text(if (fa) "＋ گروه جدید" else "＋ New group", fontSize = 12.sp)
+            }
+        }
         val otherItems = remoteItems
             .filterNot { it.type == "channel" && it.title.equals("NIGHTHEX", ignoreCase = true) }
             .sortedByDescending { it.lastActivity }
@@ -1222,6 +1244,92 @@ private fun InboxScreen(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
         }
+    }
+    if (groupDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!groupCreating) groupDialogOpen = false },
+            title = {
+                Text(if (fa) "ساخت گروه جدید" else "Create a group",
+                    color = palette.accent, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        if (fa) "نام گروه و شناسه اعضا را وارد کن. شناسه‌ها را با ویرگول یا خط جدید جدا کن."
+                        else "Enter a group name and member usernames. Separate usernames with commas or new lines.",
+                        color = palette.muted, fontSize = 11.sp
+                    )
+                    OutlinedTextField(
+                        value = groupTitleDraft,
+                        onValueChange = { groupTitleDraft = it.take(60) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (fa) "نام گروه (اختیاری)" else "Group name (optional)") },
+                        enabled = !groupCreating
+                    )
+                    OutlinedTextField(
+                        value = groupMembersDraft,
+                        onValueChange = { groupMembersDraft = it.take(1200) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text(if (fa) "شناسه اعضا، بدون @ اجباری نیست" else "Member usernames") },
+                        placeholder = { Text("@alex, sara") },
+                        enabled = !groupCreating
+                    )
+                    if (groupCreateError.isNotBlank()) {
+                        Text(groupCreateError, color = Color(0xFFFF8A80), fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !groupCreating && groupMembersDraft.split(Regex("[,\\s]+"))
+                        .count { it.trim().removePrefix("@").isNotBlank() } in 1..50,
+                    onClick = {
+                        inboxScope.launch {
+                            groupCreating = true
+                            groupCreateError = ""
+                            val usernames = groupMembersDraft.split(Regex("[,\\s]+"))
+                                .map { it.trim().removePrefix("@") }
+                                .filter { it.isNotBlank() }
+                                .distinctBy { it.lowercase() }
+                            val created = withContext(Dispatchers.IO) {
+                                MessagingRepository.createGroupConversation(
+                                    accessToken, groupTitleDraft, usernames
+                                )
+                            }
+                            val conversationId = created.value
+                            if (!conversationId.isNullOrBlank()) {
+                                inboxRetry++
+                                groupDialogOpen = false
+                                onOpenItem(InboxItem(
+                                    type = "conversation",
+                                    id = conversationId,
+                                    title = groupTitleDraft.trim().ifBlank {
+                                        if (fa) "گروه جدید" else "New group"
+                                    },
+                                    preview = "",
+                                    lastActivity = "",
+                                    isPrivate = true
+                                ))
+                            } else {
+                                groupCreateError = created.error
+                                    ?: if (fa) "ساخت گروه انجام نشد." else "Could not create group."
+                            }
+                            groupCreating = false
+                        }
+                    }
+                ) { Text(if (groupCreating) "…" else if (fa) "ساخت گروه" else "Create group") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !groupCreating,
+                    onClick = { groupDialogOpen = false }
+                ) { Text(if (fa) "انصراف" else "Cancel") }
+            },
+            containerColor = palette.surface
+        )
     }
 }
 
