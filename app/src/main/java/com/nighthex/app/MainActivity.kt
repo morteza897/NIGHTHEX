@@ -3580,6 +3580,69 @@ private fun SettingsScreen(
             }
         }
 
+        selectedReportForSuspension?.let { report ->
+            AlertDialog(
+                onDismissRequest = { if (!moderationLoading) selectedReportForSuspension = null },
+                title = { Text(if (fa) "تعلیق کاربر گزارش‌شده" else "Suspend reported member") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            (if (fa) "کاربر: " else "Member: ") + report.reportedDisplayName +
+                                " (@${report.reportedUsername})",
+                            color = Color.White
+                        )
+                        Text(if (fa) "مدت: ${suspensionHours} ساعت" else "Duration: ${suspensionHours} hours",
+                            color = palette.accent)
+                        OutlinedTextField(
+                            value = suspensionReason,
+                            onValueChange = { suspensionReason = it.take(500) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (fa) "دلیل تعلیق" else "Suspension reason") },
+                            minLines = 2,
+                            maxLines = 4
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !moderationLoading && suspensionReason.trim().length >= 3,
+                        onClick = { scope.launch {
+                            moderationLoading = true
+                            val mainId = withContext(Dispatchers.IO) { MessagingRepository.mainChannelId(accessToken) }.value
+                            val result = if (mainId == null) RepositoryResult<String>(error = "Main channel unavailable.")
+                                else withContext(Dispatchers.IO) {
+                                    MessagingRepository.suspendChannelMember(
+                                        accessToken, mainId, report.reportedUsername, suspensionHours, suspensionReason
+                                    )
+                                }
+                            if (result.isSuccess) {
+                                withContext(Dispatchers.IO) {
+                                    MessagingRepository.setMessageReportStatus(accessToken, report.reportId, "action_taken")
+                                }
+                                if (mainId != null) {
+                                    val refreshed = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadChannelSuspensions(accessToken, mainId)
+                                    }
+                                    activeChannelSuspensions = refreshed.value.orEmpty()
+                                }
+                                val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
+                                messageReports = reports.value.orEmpty()
+                                moderationStatus = if (fa) "گزارش بررسی و کاربر تعلیق شد." else "Report reviewed and member suspended."
+                                selectedReportForSuspension = null
+                            } else moderationStatus = result.error.orEmpty()
+                            moderationLoading = false
+                        } }
+                    ) { Text(if (moderationLoading) "…" else if (fa) "تأیید تعلیق" else "Confirm suspension") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedReportForSuspension = null }, enabled = !moderationLoading) {
+                        Text(if (fa) "انصراف" else "Cancel")
+                    }
+                },
+                containerColor = palette.surface
+            )
+        }
+
         SettingsRow(
             if (fa) "کانال جدید" else "New channel",
             if (fa) "ساخت کانال خصوصی و دعوت اعضا" else "Create a private channel and invite members",
