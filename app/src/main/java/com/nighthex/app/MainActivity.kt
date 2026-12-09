@@ -2546,7 +2546,7 @@ private fun ConversationScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (fa) "حذف پیام" else "Delete message", color = Color(0xFFFF7777)) }
                         }
-                        if (!canEdit && (entry.type == "main" || entry.type == "channel")) {
+                        if (!canEdit) {
                             TextButton(
                                 onClick = { reportReason = ""; selectedMessageAction = "report" },
                                 modifier = Modifier.fillMaxWidth()
@@ -2580,9 +2580,11 @@ private fun ConversationScreen(
                             actionLoading = true
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    if (entry.type == "main" || entry.type == "channel")
+                                    if (entry.type == "main" || entry.type == "channel") {
                                         MessagingRepository.reportChannelPost(accessToken, message.id, reportReason)
-                                    else RepositoryResult<Boolean>(error = "Only channel messages can be reported.")
+                                    } else {
+                                        MessagingRepository.reportDirectMessage(accessToken, entry.id, message.id, reportReason)
+                                    }
                                 }
                                 if (result.isSuccess) {
                                     selectedMessage = null
@@ -3536,8 +3538,12 @@ private fun SettingsScreen(
                                 (report.reportedDisplayName.ifBlank { report.reportedUsername }) +
                                 " (@${report.reportedUsername})",
                                 color = Color(0xFFFFA0A0), fontSize = 10.sp)
-                            Text((if (fa) "کانال: " else "Channel: ") + report.channelName,
-                                color = palette.muted, fontSize = 10.sp)
+                            Text(
+                                if (report.channelId == "null") {
+                                    if (fa) "گفتگوی خصوصی" else "Private conversation"
+                                } else (if (fa) "کانال: " else "Channel: ") + report.channelName,
+                                color = palette.muted, fontSize = 10.sp
+                            )
                             Text((if (fa) "متن پیام: " else "Message: ") + report.messageText,
                                 color = Color.White, fontSize = 11.sp)
                             Text((if (fa) "دلیل گزارش: " else "Report reason: ") + report.reason,
@@ -3565,10 +3571,27 @@ private fun SettingsScreen(
                                         }, fontSize = 9.sp)
                                     }
                                 }
-                                TextButton(enabled = !moderationLoading, onClick = {
-                                    selectedReportForSuspension = report
-                                    suspensionReason = report.reason
-                                }) { Text(if (fa) "تعلیق کاربر" else "Suspend", fontSize = 9.sp) }
+                                if (report.channelId != "null") {
+                                    TextButton(enabled = !moderationLoading, onClick = {
+                                        selectedReportForSuspension = report
+                                        suspensionReason = report.reason
+                                    }) { Text(if (fa) "تعلیق کاربر" else "Suspend", fontSize = 9.sp) }
+                                } else {
+                                    TextButton(enabled = !moderationLoading, onClick = { scope.launch {
+                                        moderationLoading = true
+                                        val result = withContext(Dispatchers.IO) {
+                                            MessagingRepository.setMemberBlocked(
+                                                accessToken, report.reportedUsername, true, report.reason
+                                            )
+                                        }
+                                        moderationStatus = result.error.orEmpty()
+                                        val members = withContext(Dispatchers.IO) {
+                                            MessagingRepository.loadAdminMembers(accessToken)
+                                        }
+                                        adminMembers = members.value.orEmpty()
+                                        moderationLoading = false
+                                    } }) { Text(if (fa) "مسدودسازی برنامه" else "Block app", fontSize = 9.sp) }
+                                }
                             }
                         }
                     }
