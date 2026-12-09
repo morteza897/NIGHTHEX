@@ -59,10 +59,12 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, sent: 0, skipped: true });
   }
 
-  const { data: members, error: membersError } = await admin.from("channel_members")
-    .select("user_id").eq("channel_id", post.channel_id).neq("user_id", post.author_id);
-  if (membersError) return json({ error: "Could not load channel members" }, 502);
-  const recipientIds = [...new Set((members ?? []).map((r) => r.user_id))];
+  const { data: recipients, error: recipientsError } = await admin.rpc(
+    "get_unsuspended_nighthex_recipients",
+    { p_channel_id: post.channel_id, p_excluded_user_id: post.author_id },
+  );
+  if (recipientsError) return json({ error: "Could not load eligible channel members" }, 502);
+  const recipientIds = [...new Set((recipients ?? []).map((r) => r.user_id))];
   if (!recipientIds.length) return json({ ok: true, sent: 0 });
 
   const [{ data: fcmDevices, error: fcmError }, { data: oldDevices, error: oldError }] = await Promise.all([
