@@ -1645,6 +1645,7 @@ private fun ConversationScreen(
     var status by remember { mutableStateOf("") }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessageAction by remember { mutableStateOf("menu") }
+    var reportReason by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var messageReactions by remember { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
     var editDraft by remember { mutableStateOf("") }
@@ -2439,6 +2440,7 @@ private fun ConversationScreen(
                     when (selectedMessageAction) {
                         "edit" -> if (fa) "ویرایش پیام" else "Edit message"
                         "react" -> if (fa) "واکنش به پیام" else "React to message"
+                        "report" -> if (fa) "گزارش پیام" else "Report message"
                         else -> if (fa) "گزینه‌های پیام" else "Message options"
                     }
                 )
@@ -2480,6 +2482,22 @@ private fun ConversationScreen(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(if (fa) "متن پیام" else "Message text") }
                     )
+                } else if (selectedMessageAction == "report") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (fa) "متن پیام و مشخصات فرستنده همراه با دلیل گزارش برای مدیر ارسال می‌شود."
+                            else "The message, sender details, and your reason will be sent to the admin.",
+                            color = palette.muted, fontSize = 11.sp
+                        )
+                        OutlinedTextField(
+                            value = reportReason,
+                            onValueChange = { reportReason = it.take(500) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (fa) "دلیل گزارش (اجباری)" else "Report reason (required)") },
+                            minLines = 3,
+                            maxLines = 5
+                        )
+                    }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
@@ -2528,6 +2546,12 @@ private fun ConversationScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (fa) "حذف پیام" else "Delete message", color = Color(0xFFFF7777)) }
                         }
+                        if (!canEdit && (entry.type == "main" || entry.type == "channel")) {
+                            TextButton(
+                                onClick = { reportReason = ""; selectedMessageAction = "report" },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (fa) "گزارش پیام" else "Report message", color = Color(0xFFFF7777)) }
+                        }
                         if (canEdit) {
                             TextButton(
                                 onClick = { selectedMessageAction = "edit"; editDraft = message.body },
@@ -2549,7 +2573,28 @@ private fun ConversationScreen(
                 }
             },
             confirmButton = {
-                if (selectedMessageAction == "edit") {
+                if (selectedMessageAction == "report") {
+                    TextButton(
+                        enabled = !actionLoading && reportReason.trim().length >= 3,
+                        onClick = {
+                            actionLoading = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    if (entry.type == "main" || entry.type == "channel")
+                                        MessagingRepository.reportChannelPost(accessToken, message.id, reportReason)
+                                    else RepositoryResult<Boolean>(error = "Only channel messages can be reported.")
+                                }
+                                if (result.isSuccess) {
+                                    selectedMessage = null
+                                    selectedMessageAction = "menu"
+                                    reportReason = ""
+                                    status = if (fa) "گزارش برای مدیر ارسال شد." else "Report sent to the administrator."
+                                } else status = result.error.orEmpty()
+                                actionLoading = false
+                            }
+                        }
+                    ) { Text(if (actionLoading) "…" else if (fa) "ارسال گزارش" else "Submit report", color = Color(0xFFFF7777)) }
+                } else if (selectedMessageAction == "edit") {
                     TextButton(
                         enabled = !actionLoading && editDraft.trim().isNotEmpty(),
                         onClick = {
@@ -2582,8 +2627,8 @@ private fun ConversationScreen(
                 }
             },
             dismissButton = {
-                if (selectedMessageAction == "edit") {
-                    TextButton(onClick = { selectedMessageAction = "menu" }, enabled = !actionLoading) {
+                if (selectedMessageAction == "edit" || selectedMessageAction == "report") {
+                    TextButton(onClick = { selectedMessageAction = "menu"; reportReason = "" }, enabled = !actionLoading) {
                         Text(if (fa) "بازگشت" else "Back")
                     }
                 }
