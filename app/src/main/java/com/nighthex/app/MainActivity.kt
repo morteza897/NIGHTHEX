@@ -3087,7 +3087,14 @@ private fun SettingsScreen(
                         Text((if (fa) "نشست‌های فعال: " else "Active sessions: ") + d.activeSessions, color = Color.White, fontSize = 11.sp)
                         Text((if (fa) "پیام‌ها: " else "Messages: ") + d.messagesSent + " • " + (if (fa) "کانال‌ها: " else "Channels: ") + d.channelsJoined, color = Color.White, fontSize = 11.sp)
                     }
-                    Text(if (fa) "مدت تعلیق" else "Suspension duration", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(if (fa) "مدت تعلیق به ساعت (۱ تا ۸۷۶۰)" else "Suspension duration in hours (1–8760)", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = suspensionHours.toString(),
+                        onValueChange = { value -> value.toIntOrNull()?.takeIf { it in 1..8760 }?.let { suspensionHours = it } },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = { Text(if (fa) "تعداد ساعت" else "Hours") }
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         listOf(1, 6, 12, 24, 72, 168).forEach { h ->
                             TextButton(onClick = { suspensionHours = h }) { Text(if (h < 72) "${h}h" else "${h/24}d", color = if (suspensionHours == h) palette.accent else palette.muted, fontSize = 9.sp) }
