@@ -40,6 +40,7 @@ class AuthViewModel : ViewModel() {
                 val refreshed = withContext(Dispatchers.IO) {
                     SupabaseAuth.refreshSession(refreshToken)
                 }
+                if (!isCurrentSession(refreshToken)) return@launch
                 if (!refreshed.success) {
                     val reason = refreshed.message.lowercase()
                     if (reason.contains("invalid refresh") || reason.contains("expired") ||
@@ -49,9 +50,11 @@ class AuthViewModel : ViewModel() {
                     return@launch
                 }
                 val token = refreshed.accessToken ?: return@launch
+                if (!isCurrentSession(refreshToken)) return@launch
                 val access = withContext(Dispatchers.IO) {
                     MessagingRepository.loadAccountAccess(token)
                 }
+                if (!isCurrentSession(refreshToken)) return@launch
                 if (!access.isSuccess) return@launch
                 if (access.value?.isBlocked == true) {
                     _state.value = current.copy(accessToken = token,
@@ -60,15 +63,19 @@ class AuthViewModel : ViewModel() {
                         message = "Access to NIGHTHEX has been disabled by the administrator.")
                     return@launch
                 }
+                if (!isCurrentSession(refreshToken)) return@launch
                 val registered = withContext(Dispatchers.IO) {
                     MessagingRepository.registerCurrentDevice(token, deviceId)
                 }
+                if (!isCurrentSession(refreshToken)) return@launch
                 if (!registered.isSuccess || registered.value != true) {
                     _state.value = AuthState(message = registered.error
                         ?: "This device is no longer authorized. Please sign in again.")
                     return@launch
                 }
-                _state.value = current.copy(
+                val latest = _state.value
+                if (!latest.authenticated || latest.refreshToken != refreshToken) return@launch
+                _state.value = latest.copy(
                     accessToken = token,
                     refreshToken = refreshed.refreshToken ?: refreshToken,
                     isAdmin = access.value?.isAdmin == true,
@@ -79,6 +86,11 @@ class AuthViewModel : ViewModel() {
                 securityCheckRunning = false
             }
         }
+    }
+
+    private fun isCurrentSession(refreshToken: String): Boolean {
+        val latest = _state.value
+        return latest.authenticated && latest.refreshToken == refreshToken
     }
 
     fun restoreSession(refreshToken: String, deviceId: String) {
