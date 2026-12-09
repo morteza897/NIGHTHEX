@@ -1653,6 +1653,7 @@ private fun ConversationScreen(
     var messageReactions by remember { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var selectedAttachment by remember { mutableStateOf<Uri?>(null) }
     var showStickerPicker by remember { mutableStateOf(false) }
     var attachmentBusy by remember { mutableStateOf(false) }
@@ -1674,7 +1675,6 @@ private fun ConversationScreen(
     var channelDetailsLoading by remember { mutableStateOf(false) }
     var channelDetailsError by remember { mutableStateOf("") }
     var channelDetails by remember { mutableStateOf<ChannelDetails?>(null) }
-    val context = LocalContext.current
     var transferProgress by remember { mutableFloatStateOf(0f) }
     var transferMessageId by remember { mutableStateOf<String?>(null) }
     var transferKind by remember { mutableStateOf("") }
