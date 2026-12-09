@@ -70,12 +70,18 @@ class RealtimeMessageSubscription(
                 socket = webSocket
                 retryAttempt = 0
                 val filter = "$filterColumn=eq.$filterValue"
+                val selectedColumns = if (table == "messages") {
+                    JSONArray().put("id").put("conversation_id").put("sender_id").put("created_at")
+                } else {
+                    JSONArray().put("id").put("channel_id").put("author_id").put("created_at")
+                }
                 val changes = JSONArray().put(
                     JSONObject()
                         .put("event", "*")
                         .put("schema", "public")
                         .put("table", table)
                         .put("filter", filter)
+                        .put("select", selectedColumns)
                 )
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
@@ -107,6 +113,10 @@ class RealtimeMessageSubscription(
                     "system" -> {
                         val payload = message.optJSONObject("payload")
                         if (payload?.optString("status") == "error") onChange()
+                    }
+                    "phx_reply" -> {
+                        val payload = message.optJSONObject("payload")
+                        if (payload?.optString("status") == "error") scheduleReconnect()
                     }
                     "phx_error", "phx_close" -> scheduleReconnect()
                 }
