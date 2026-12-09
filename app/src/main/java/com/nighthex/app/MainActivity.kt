@@ -1196,15 +1196,6 @@ private fun InboxScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
             }
-            item {
-                Text(
-                    if (fa) "گفت‌وگوی خصوصی با اعضا" else "Private chats with members",
-                    color = palette.accent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)
-                )
-            }
             if (membersLoading) {
                 item {
                     Text(if (fa) "در حال دریافت فهرست اعضا…" else "Loading members…",
@@ -1212,13 +1203,7 @@ private fun InboxScreen(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
                 }
             } else if (membersWithoutChat.isEmpty()) {
-                item {
-                    Text(
-                        if (fa) "عضوی برای شروع گفت‌وگوی خصوصی پیدا نشد." else "No members available for a private chat.",
-                        color = palette.muted, fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                    )
-                }
+                // Keep the inbox clean when there are no additional members to show.
             } else {
                 items(membersWithoutChat, key = { "member-${it.userId}" }) { member ->
                     val displayName = member.displayName.ifBlank {
