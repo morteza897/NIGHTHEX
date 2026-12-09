@@ -2842,6 +2842,48 @@ private fun SettingsScreen(
         profileLoading = false
     }
     var pendingDownloadName by remember { mutableStateOf("") }
+    var pendingCloudUploadUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCloudUploadName by remember { mutableStateOf("") }
+    var showReplaceCloudFileDialog by remember { mutableStateOf(false) }
+
+    suspend fun uploadCloudFile(uri: Uri, replaceExisting: Boolean) {
+        cloudLoading = true
+        cloudStatus = ""
+        val uploaded = withContext(Dispatchers.IO) {
+            val metadata = context.contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) to
+                    (if (cursor.isNull(1)) null else cursor.getLong(1)) else null
+            }
+            val fileName = metadata?.first ?: "upload_${System.currentTimeMillis()}.bin"
+            val fileSize = metadata?.second
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val input = context.contentResolver.openInputStream(uri)
+            if (input == null) CloudStorageResult<Boolean>(error = "Could not read the selected file.")
+            else CloudStorageRepository.uploadFile(
+                accessToken, userId, fileName, mime, input, fileSize, replaceExisting
+            )
+        }
+        cloudStatus = if (uploaded.isSuccess) {
+            if (replaceExisting) {
+                if (fa) "فایل قبلی با نسخه جدید جایگزین شد." else "File replaced successfully."
+            } else {
+                if (fa) "فایل با موفقیت بارگذاری شد." else "File uploaded successfully."
+            }
+        } else uploaded.error.orEmpty()
+        val refreshed = withContext(Dispatchers.IO) {
+            CloudStorageRepository.listFiles(accessToken, userId)
+        }
+        val quota = withContext(Dispatchers.IO) {
+            CloudStorageRepository.getQuota(accessToken)
+        }
+        cloudFiles = refreshed.value.orEmpty()
+        cloudQuota = quota.value
+        cloudLoading = false
+    }
+
+    var pendingDownloadName by remember { mutableStateOf("") }
     val cloudSavePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -2864,35 +2906,60 @@ private fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) scope.launch {
-            cloudLoading = true
-            cloudStatus = ""
-            val uploaded = withContext(Dispatchers.IO) {
-                val metadata = context.contentResolver.query(
-                    uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
+            val selectedName = withContext(Dispatchers.IO) {
+                context.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
                 )?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) to
-                        (if (cursor.isNull(1)) null else cursor.getLong(1)) else null
-                }
-                val fileName = metadata?.first ?: "upload_${System.currentTimeMillis()}.bin"
-                val fileSize = metadata?.second
-                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                val input = context.contentResolver.openInputStream(uri)
-                if (input == null) CloudStorageResult<Boolean>(error = "Could not read the selected file.")
-                else CloudStorageRepository.uploadFile(accessToken, userId, fileName, mime, input, fileSize)
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "upload_${System.currentTimeMillis()}.bin"
             }
-            cloudStatus = if (uploaded.isSuccess) {
-                if (fa) "فایل با موفقیت بارگذاری شد." else "File uploaded successfully."
-            } else uploaded.error.orEmpty()
-            val refreshed = withContext(Dispatchers.IO) {
+            // Refresh before deciding whether this is a new upload or a replacement.
+            val latestFiles = withContext(Dispatchers.IO) {
                 CloudStorageRepository.listFiles(accessToken, userId)
             }
-            val quota = withContext(Dispatchers.IO) {
-                CloudStorageRepository.getQuota(accessToken)
+            if (latestFiles.value != null) cloudFiles = latestFiles.value.orEmpty()
+            if (latestFiles.value?.any { it.name == selectedName } == true) {
+                pendingCloudUploadUri = uri
+                pendingCloudUploadName = selectedName
+                showReplaceCloudFileDialog = true
+            } else {
+                uploadCloudFile(uri, false)
             }
-            cloudFiles = refreshed.value.orEmpty()
-            cloudQuota = quota.value
-            cloudLoading = false
         }
+    }
+
+    if (showReplaceCloudFileDialog && pendingCloudUploadUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showReplaceCloudFileDialog = false
+                pendingCloudUploadUri = null
+                pendingCloudUploadName = ""
+            },
+            title = { Text(if (fa) "جایگزینی فایل؟" else "Replace existing file?") },
+            text = {
+                Text(
+                    if (fa) "فایلی با نام «$pendingCloudUploadName» وجود دارد. نسخه قبلی با فایل جدید جایگزین شود؟"
+                    else "A file named “$pendingCloudUploadName” already exists. Replace it with the selected file?"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = pendingCloudUploadUri
+                    showReplaceCloudFileDialog = false
+                    pendingCloudUploadUri = null
+                    pendingCloudUploadName = ""
+                    if (uri != null) scope.launch { uploadCloudFile(uri, true) }
+                }) { Text(if (fa) "جایگزین کن" else "Replace") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showReplaceCloudFileDialog = false
+                    pendingCloudUploadUri = null
+                    pendingCloudUploadName = ""
+                    cloudStatus = if (fa) "جایگزینی لغو شد." else "Replacement cancelled."
+                }) { Text(if (fa) "انصراف" else "Cancel") }
+            }
+        )
     }
 
     Column(
