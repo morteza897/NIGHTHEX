@@ -13,8 +13,8 @@ android {
         applicationId = "com.nighthex.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 1
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 10100
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.1.0"
     }
 
     signingConfigs {
