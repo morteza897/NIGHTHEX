@@ -788,6 +788,14 @@ object MessagingRepository {
         return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
     }
 
+    fun reportDirectMessage(
+        token: String, conversationId: String, messageId: String, reason: String
+    ): RepositoryResult<Boolean> {
+        val result = request("rpc/report_direct_message", token, "POST",
+            JSONObject().put("p_message_id", messageId).put("p_reason", reason.trim()))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
     fun loadMessageReports(token: String): RepositoryResult<List<MessageReport>> {
         val result = request("rpc/admin_list_message_reports", token, "POST", JSONObject())
         val raw = result.value ?: return RepositoryResult(error = result.error)
