@@ -18,7 +18,6 @@ internal data class PreparedMedia(
 
 internal object MediaUploadOptimizer {
     private const val IMAGE_LIMIT_BYTES = 2L * 1024L * 1024L
-    private const val VIDEO_LIMIT_BYTES = 12L * 1024L * 1024L
     private const val MAX_IMAGE_EDGE = 2560
     private const val JPEG_QUALITY = 85
 
@@ -26,8 +25,6 @@ internal object MediaUploadOptimizer {
         length > IMAGE_LIMIT_BYTES || maxOf(width, height) > MAX_IMAGE_EDGE
 
     internal fun shouldOptimizeVideo(length: Long): Boolean = false
-
-    internal fun shouldOptimizeVideo(length: Long): Boolean = length > VIDEO_LIMIT_BYTES
 
     suspend fun prepare(
         context: Context,
