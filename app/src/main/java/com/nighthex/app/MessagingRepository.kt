@@ -22,6 +22,15 @@ data class MemberDirectoryItem(
     val joinedAt: String
 )
 
+data class ConversationInfo(val kind: String, val createdBy: String)
+
+data class ConversationMember(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val role: String
+)
+
 data class ChatMessage(
     val id: String,
     val senderId: String,
@@ -820,6 +829,107 @@ object MessagingRepository {
         } catch (_: Exception) {
             RepositoryResult(error = "Group response could not be read.")
         }
+    }
+
+    fun loadConversationInfo(token: String, conversationId: String): RepositoryResult<ConversationInfo> {
+        val result = request(
+            "conversations?id=eq.${encoded(conversationId)}&select=kind,created_by",
+            token
+        )
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            if (rows.length() == 0) return RepositoryResult(error = "Conversation was not found.")
+            val row = rows.getJSONObject(0)
+            RepositoryResult(value = ConversationInfo(
+                kind = row.optString("kind"),
+                createdBy = row.optString("created_by")
+            ))
+        } catch (_: Exception) {
+            RepositoryResult(error = "Conversation details could not be read.")
+        }
+    }
+
+    fun loadConversationMembers(token: String, conversationId: String): RepositoryResult<List<ConversationMember>> {
+        val membership = request(
+            "conversation_members?conversation_id=eq.${encoded(conversationId)}&select=user_id,member_role&order=joined_at.asc",
+            token
+        )
+        val membershipRaw = membership.value ?: return RepositoryResult(error = membership.error)
+        return try {
+            val rows = JSONArray(membershipRaw)
+            if (rows.length() == 0) return RepositoryResult(value = emptyList())
+            val ids = buildList {
+                for (i in 0 until rows.length()) {
+                    rows.getJSONObject(i).optString("user_id").takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }.distinct()
+            if (ids.isEmpty()) return RepositoryResult(value = emptyList())
+            val profiles = request(
+                "user_profiles?id=in.(${encoded(ids.joinToString(","))})&select=id,username,display_name",
+                token
+            )
+            val profileRaw = profiles.value ?: return RepositoryResult(error = profiles.error)
+            val profileRows = JSONArray(profileRaw)
+            val byId = buildMap {
+                for (i in 0 until profileRows.length()) {
+                    val row = profileRows.getJSONObject(i)
+                    put(row.optString("id"), row)
+                }
+            }
+            RepositoryResult(value = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val id = row.optString("user_id")
+                    val profile = byId[id] ?: continue
+                    add(ConversationMember(
+                        userId = id,
+                        username = profile.optString("username"),
+                        displayName = profile.optString("display_name"),
+                        role = row.optString("member_role", "member")
+                    ))
+                }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Group members could not be read.")
+        }
+    }
+
+    fun addConversationMember(token: String, conversationId: String, username: String): RepositoryResult<Boolean> {
+        val normalized = username.trim().removePrefix("@")
+        if (normalized.isBlank()) return RepositoryResult(error = "Username is required.")
+        val profile = request(
+            "user_profiles?username=ilike.${encoded(normalized)}&select=id",
+            token
+        )
+        val profileRaw = profile.value ?: return RepositoryResult(error = profile.error)
+        val rows = runCatching { JSONArray(profileRaw) }.getOrNull()
+            ?: return RepositoryResult(error = "Member lookup response could not be read.")
+        if (rows.length() == 0) return RepositoryResult(error = "Member was not found.")
+        val userId = rows.getJSONObject(0).optString("id")
+        if (userId.isBlank()) return RepositoryResult(error = "Member was not found.")
+        val inserted = request(
+            "conversation_members",
+            token,
+            "POST",
+            JSONObject()
+                .put("conversation_id", conversationId)
+                .put("user_id", userId)
+                .put("member_role", "member"),
+            "return=minimal"
+        )
+        return if (inserted.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = inserted.error)
+    }
+
+    fun removeConversationMember(token: String, conversationId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request(
+            "conversation_members?conversation_id=eq.${encoded(conversationId)}&user_id=eq.${encoded(userId)}",
+            token,
+            "DELETE"
+        )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
     }
 
     fun adminDeleteMainChannelPost(token: String, messageId: String): RepositoryResult<Boolean> {
