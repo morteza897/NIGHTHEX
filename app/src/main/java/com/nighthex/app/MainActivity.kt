@@ -2880,6 +2880,7 @@ private fun SettingsScreen(
     var managementExpanded by remember { mutableStateOf(false) }
     var adminMembers by remember { mutableStateOf<List<AdminMember>>(emptyList()) }
     var adminMembersLoading by remember { mutableStateOf(false) }
+    var adminMemberSearch by remember { mutableStateOf("") }
     var reportsExpanded by remember { mutableStateOf(false) }
     var messageReports by remember { mutableStateOf<List<MessageReport>>(emptyList()) }
     var reportsLoading by remember { mutableStateOf(false) }
@@ -3406,6 +3407,13 @@ private fun SettingsScreen(
                                 }
                             }.padding(8.dp), fontSize = 20.sp)
                     }
+                    OutlinedTextField(
+                        value = adminMemberSearch,
+                        onValueChange = { adminMemberSearch = it.take(80) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(if (fa) "جست‌وجوی نام یا نام کاربری عضو" else "Search member name or username") },
+                        leadingIcon = { Text("⌕", color = palette.muted) }
+                    )
                     if (adminMembersLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
                     if (adminMembers.isEmpty() && !adminMembersLoading) {
                         Text(moderationStatus.ifBlank {
@@ -3425,7 +3433,13 @@ private fun SettingsScreen(
                             ) { Text(when (hours) { 1 -> "1h"; 6 -> "6h"; 12 -> "12h"; 24 -> "24h"; 72 -> "3d"; else -> "7d" }, fontSize = 10.sp) }
                         }
                     }
-                    adminMembers.forEach { member ->
+                    val filteredAdminMembers = adminMembers.filter { member ->
+                        adminMemberSearch.isBlank() || member.username.contains(adminMemberSearch.trim(), ignoreCase = true) || member.displayName.contains(adminMemberSearch.trim(), ignoreCase = true)
+                    }
+                    if (filteredAdminMembers.isEmpty() && adminMemberSearch.isNotBlank()) {
+                        Text(if (fa) "عضوی با این نام پیدا نشد." else "No members match this search.", color = palette.muted, fontSize = 11.sp)
+                    }
+                    filteredAdminMembers.forEach { member ->
                         Spacer(Modifier.height(9.dp))
                         Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(10.dp)).padding(10.dp)) {
                             Text(member.displayName.ifBlank { member.username.ifBlank { "NIGHTHEX member" } },
