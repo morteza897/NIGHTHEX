@@ -787,7 +787,7 @@ object MessagingRepository {
         return try {
             conn = URL("${SupabaseConfig.URL}/storage/v1/object/nighthex-chat-media")
                 .openConnection() as HttpURLConnection
-            conn.requestMethod = "DELETE"
+            conn.requestMethod = "POST"
             conn.connectTimeout = 15000
             conn.readTimeout = 15000
             conn.doOutput = true
