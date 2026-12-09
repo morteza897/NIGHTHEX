@@ -2271,6 +2271,8 @@ private fun ConversationScreen(
                     transferActive = uri != null
                     transferKind = "upload"
                     transferProgress = 0f
+                    var attachmentMime = details?.getOrNull()?.first
+                    var attachmentName = details?.getOrNull()?.second
                     val uploaded = if (uri != null && details?.isSuccess == true) withContext(Dispatchers.IO) {
                         val (originalMime, originalName, originalLength) = details.getOrThrow()
                         val prepared = MediaUploadOptimizer.prepare(
@@ -2279,6 +2281,8 @@ private fun ConversationScreen(
                         val uploadMime = prepared.mimeType
                         val uploadName = prepared.fileName
                         val uploadLength = prepared.length
+                        attachmentMime = uploadMime
+                        attachmentName = uploadName
                         val input = prepared.file?.inputStream()
                             ?: context.contentResolver.openInputStream(uri)
                             ?: error("فایل قابل خواندن نیست.")
@@ -2299,8 +2303,8 @@ private fun ConversationScreen(
                         RepositoryResult<Boolean>(error = uploaded?.error ?: details?.exceptionOrNull()?.message ?: "Upload failed.")
                     } else withContext(Dispatchers.IO) {
                         val path = uploaded?.value
-                        val mime = details?.getOrNull()?.first
-                        val name = details?.getOrNull()?.second
+                        val mime = attachmentMime
+                        val name = attachmentName
                         when (entry.type) {
                             "main" -> MessagingRepository.sendMainChannelPost(accessToken, userId, text, path, mime, name, replyTarget?.id)
                             "channel" -> MessagingRepository.sendChannelPost(accessToken, entry.id, userId, text, path, mime, name, replyTarget?.id)
