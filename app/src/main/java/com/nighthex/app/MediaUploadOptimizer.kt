@@ -64,7 +64,6 @@ internal object MediaUploadOptimizer {
             BitmapFactory.decodeStream(it, null, bounds)
         } ?: return PreparedMedia(null, mimeType, fileName, originalLength)
 
-        val largestEdge = maxOf(bounds.outWidth, bounds.outHeight)
         if (!shouldOptimizeImage(originalLength, bounds.outWidth, bounds.outHeight)) {
             return PreparedMedia(null, mimeType, fileName, originalLength)
         }
@@ -166,8 +165,7 @@ internal object MediaUploadOptimizer {
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .build()
-            transformer.addListener(object : Transformer.Listener {
+                .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, result: androidx.media3.transformer.ExportResult) {
                     if (continuation.isActive) continuation.resume(Unit)
                 }
@@ -180,6 +178,7 @@ internal object MediaUploadOptimizer {
                     if (continuation.isActive) continuation.resumeWithException(exception)
                 }
             })
+                .build()
             continuation.invokeOnCancellation { transformer.cancel() }
             val item = androidx.media3.transformer.EditedMediaItem.Builder(MediaItem.fromUri(uri))
                 .setEffects(Effects(emptyList(), if (downscale) listOf(Presentation.createForHeight(1080)) else emptyList()))
