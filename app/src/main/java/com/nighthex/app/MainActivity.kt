@@ -2867,6 +2867,12 @@ private fun SettingsScreen(
     var profileStatus by remember { mutableStateOf("") }
     var profileExpanded by remember { mutableStateOf(false) }
     var profileBio by remember { mutableStateOf("") }
+    var accountActivity by remember { mutableStateOf<AccountActivity?>(null) }
+    var accountActivityError by remember { mutableStateOf("") }
+    var selectedAdminMember by remember { mutableStateOf<AdminMember?>(null) }
+    var selectedAdminDetail by remember { mutableStateOf<AdminMemberDetail?>(null) }
+    var selectedAdminChannels by remember { mutableStateOf<List<AdminMemberChannel>>(emptyList()) }
+    var adminDetailLoading by remember { mutableStateOf(false) }
     var moderationUsername by remember { mutableStateOf("") }
     var moderationReason by remember { mutableStateOf("") }
     var moderationStatus by remember { mutableStateOf("") }
@@ -2918,6 +2924,9 @@ private fun SettingsScreen(
         }
     }
     LaunchedEffect(accessToken, userId) {
+        val activity = withContext(Dispatchers.IO) { MessagingRepository.loadMyAccountActivity(accessToken) }
+        accountActivity = activity.value
+        accountActivityError = activity.error.orEmpty()
         profileLoading = true
         val profile = withContext(Dispatchers.IO) {
             UserProfileRepository.getProfile(userId, accessToken)
@@ -3226,6 +3235,33 @@ private fun SettingsScreen(
             }
         }
 
+        SettingsRow(
+            if (fa) "آمار فعالیت حساب" else "Account activity",
+            if (fa) "تاریخ ساخت، آخرین فعالیت و نشست‌های فعال" else "Creation date, last activity and active sessions",
+            "◷", palette
+        ) { }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
+            .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp)) {
+            val stats = accountActivity
+            if (stats == null) {
+                Text(accountActivityError.ifBlank { if (fa) "در حال دریافت آمار…" else "Loading account activity…" }, color = palette.muted, fontSize = 11.sp)
+            } else {
+                val fmt: (String?) -> String = { value -> value?.take(16)?.replace("T", " ") ?: if (fa) "نامشخص" else "Unknown" }
+                listOf(
+                    (if (fa) "تاریخ ساخت حساب" else "Account created") to fmt(stats.accountCreatedAt),
+                    (if (fa) "آخرین فعالیت" else "Last activity") to fmt(stats.lastActivityAt),
+                    (if (fa) "نشست‌های فعال" else "Active sessions") to stats.activeSessions.toString(),
+                    (if (fa) "پیام‌های ارسال‌شده" else "Messages sent") to stats.messagesSent.toString(),
+                    (if (fa) "عضویت در کانال‌ها" else "Channel memberships") to stats.channelsJoined.toString()
+                ).forEach { (label, value) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label, color = palette.muted, fontSize = 11.sp)
+                        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
         if (isAdmin) {
             SettingsRow(
                 if (fa) "مدیریت" else "Administration",
@@ -3303,7 +3339,8 @@ private fun SettingsScreen(
                         Spacer(Modifier.height(9.dp))
                         Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(10.dp)).padding(10.dp)) {
                             Text(member.displayName.ifBlank { member.username.ifBlank { "NIGHTHEX member" } },
-                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                modifier = Modifier.clickable { selectedAdminMember = member })
                             Text("@${member.username}", color = palette.muted, fontSize = 10.sp)
                             Spacer(Modifier.height(5.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
