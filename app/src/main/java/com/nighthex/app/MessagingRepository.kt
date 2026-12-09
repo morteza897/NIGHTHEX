@@ -66,6 +66,18 @@ data class AdminMember(
     val lastSeenAt: String? = null
 )
 
+data class MessageReport(
+    val reportId: String, val channelId: String, val channelName: String, val postId: String,
+    val reporterUsername: String, val reporterDisplayName: String,
+    val reportedUserId: String, val reportedUsername: String, val reportedDisplayName: String,
+    val messageText: String, val reason: String, val status: String, val createdAt: String
+)
+
+data class ChannelSuspension(
+    val userId: String, val username: String, val displayName: String,
+    val reason: String, val expiresAt: String
+)
+
 data class RepositoryResult<T>(
     val value: T? = null,
     val error: String? = null
@@ -768,6 +780,89 @@ object MessagingRepository {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    fun reportChannelPost(token: String, postId: String, reason: String): RepositoryResult<Boolean> {
+        val result = request("rpc/report_channel_post", token, "POST",
+            JSONObject().put("p_post_id", postId).put("p_reason", reason.trim()))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun loadMessageReports(token: String): RepositoryResult<List<MessageReport>> {
+        val result = request("rpc/admin_list_message_reports", token, "POST", JSONObject())
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    add(MessageReport(
+                        reportId = row.optString("report_id"),
+                        channelId = row.optString("channel_id"),
+                        channelName = row.optString("channel_name"),
+                        postId = row.optString("post_id"),
+                        reporterUsername = row.optString("reporter_username"),
+                        reporterDisplayName = row.optString("reporter_display_name"),
+                        reportedUserId = row.optString("reported_user_id"),
+                        reportedUsername = row.optString("reported_username"),
+                        reportedDisplayName = row.optString("reported_display_name"),
+                        messageText = row.optString("message_text"),
+                        reason = row.optString("reason"),
+                        status = row.optString("status"),
+                        createdAt = row.optString("created_at")
+                    ))
+                }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Report list response could not be read.")
+        }
+    }
+
+    fun setMessageReportStatus(token: String, reportId: String, status: String): RepositoryResult<Boolean> {
+        val result = request("rpc/admin_set_report_status", token, "POST",
+            JSONObject().put("p_report_id", reportId).put("p_status", status))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun suspendChannelMember(
+        token: String, channelId: String, username: String, hours: Int, reason: String
+    ): RepositoryResult<String> {
+        val result = request("rpc/admin_suspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_username", username)
+                .put("p_hours", hours).put("p_reason", reason.trim()))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return RepositoryResult(value = runCatching {
+            org.json.JSONTokener(raw).nextValue()?.toString()?.trim('"').orEmpty()
+        }.getOrDefault(raw))
+    }
+
+    fun loadChannelSuspensions(token: String, channelId: String): RepositoryResult<List<ChannelSuspension>> {
+        val result = request("rpc/admin_list_channel_suspensions", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    add(ChannelSuspension(
+                        userId = row.optString("user_id"),
+                        username = row.optString("username"),
+                        displayName = row.optString("display_name"),
+                        reason = row.optString("reason"),
+                        expiresAt = row.optString("expires_at")
+                    ))
+                }
+            })
+        } catch (_: Exception) {
+            RepositoryResult(error = "Suspension list response could not be read.")
+        }
+    }
+
+    fun unsuspendChannelMember(token: String, channelId: String, username: String): RepositoryResult<Boolean> {
+        val result = request("rpc/admin_unsuspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_username", username))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
     }
 
     fun createChannel(
