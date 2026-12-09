@@ -30,4 +30,19 @@ class CleanupCountdownTest {
         val midnight = LocalDate.of(2026, 12, 7).atStartOfDay(tehran).toInstant().toEpochMilli()
         assertFalse(shouldShowTehranCleanupCountdown(midnight))
     }
+    @Test
+    fun tehranDayKeyChangesAtTehranMidnight() {
+        val midnight = LocalDate.of(2026, 12, 7).atStartOfDay(tehran).toInstant().toEpochMilli()
+        assertNotEquals(tehranCalendarDayKey(midnight - 1L), tehranCalendarDayKey(midnight))
+    }
+
+    @Test
+    fun tehranDayKeyIsStableAcrossUtcMidnight() {
+        val tehranMidnight = LocalDate.of(2026, 12, 7).atStartOfDay(tehran).toInstant().toEpochMilli()
+        assertEquals(
+            tehranCalendarDayKey(tehranMidnight),
+            tehranCalendarDayKey(tehranMidnight + 2 * 60 * 60 * 1000L)
+        )
+    }
+
 }
