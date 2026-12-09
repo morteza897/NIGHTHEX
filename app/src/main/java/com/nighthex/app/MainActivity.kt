@@ -3463,6 +3463,13 @@ private fun SettingsScreen(
                                 )
                             }
                             Text(
+                                member.lastSeenAt?.takeIf { it.isNotBlank() }?.let {
+                                    (if (fa) "آخرین فعالیت: " else "Last active: ") + it.replace("T", " ").take(16)
+                                } ?: if (fa) "آخرین فعالیت ثبت نشده" else "Last activity unavailable",
+                                color = palette.muted,
+                                fontSize = 9.sp
+                            )
+                            Text(
                                 if (member.isBlocked) {
                                     if (fa) "دسترسی برنامه مسدود" else "App access blocked"
                                 } else if (member.isRemovedFromChannel) {
