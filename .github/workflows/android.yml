@@ -1,13 +1,21 @@
-name: NIGHTHEX Android validation
+name: NIGHTHEX Android quality checks
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: nighthex-android-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,5 +31,18 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Run unit tests and compile Android Kotlin sources
-        run: gradle testDebugUnitTest compileDebugKotlin
+      - name: Run unit tests, Android lint, and Kotlin compilation
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:compileDebugKotlin
+
+      - name: Publish test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NIGHTHEX-quality-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+          retention-days: 14
