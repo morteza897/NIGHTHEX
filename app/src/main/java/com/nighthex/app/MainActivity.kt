@@ -3413,7 +3413,7 @@ private fun SettingsScreen(
 
         SettingsRow(
             if (fa) "دستگاه‌های متصل" else "Trusted devices",
-            if (fa) "مدیریت نشست‌ها؛ حداکثر دو دستگاه" else "Manage sessions — maximum two devices",
+            if (fa) "مدیریت نشست‌های همه دستگاه‌ها" else "Manage sessions across all devices",
             "▣", palette
         ) {
             devicesExpanded = !devicesExpanded
@@ -3428,7 +3428,7 @@ private fun SettingsScreen(
         if (devicesExpanded) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)
                 .background(palette.surface, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                Text(if (fa) "حداکثر دو دستگاه می‌توانند هم‌زمان وارد حساب باشند." else "Up to two devices can be signed in at once.",
+                Text(if (fa) "می‌توانی حساب را روی هر تعداد دستگاه وارد کنی؛ دستگاه‌های غیرفعال پس از ۳۰ روز پاک می‌شوند." else "Sign in on as many devices as you need. Inactive device sessions are cleaned up after 30 days.",
                     color = palette.muted, fontSize = 10.sp)
                 if (devicesLoading) CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
                 deviceSessions.forEach { device ->
@@ -3708,7 +3708,7 @@ private fun SettingsScreen(
                 Spacer(Modifier.height(9.dp))
                 val privacyItems = if (fa) listOf(
                     "پروفایل: اطلاعات نمایشی حساب برای کاربران فعال قابل مشاهده است.",
-                    "نشست‌ها: حداکثر دو دستگاه برای هر حساب ثبت می‌شود؛ از بخش دستگاه‌های متصل می‌توان دسترسی دستگاه دیگر را لغو کرد.",
+                    "نشست‌ها: تعداد دستگاه‌های متصل محدود نیست؛ از بخش دستگاه‌های متصل می‌توان دسترسی هر دستگاه را لغو کرد. نشست‌های غیرفعال پس از ۳۰ روز پاک می‌شوند.",
                     "قفل برنامه: قفل محلی با سازوکار امنیتی خود گوشی کار می‌کند و جایگزین رمز حساب نیست.",
                     "اعلان‌ها: اعلان عمومی ارسال می‌شود و متن پیام در اعلان قرار نمی‌گیرد.",
                     "پاک‌سازی: پیام‌های روزانه طبق زمان‌بندی نیمه‌شب تهران پاک می‌شوند؛ این زمان‌بندی به معنی حذف فوری فایل‌های فضای ابری نیست.",
@@ -3716,7 +3716,7 @@ private fun SettingsScreen(
                     "حذف حساب: گزینه حذف کامل حساب و همه داده‌ها هنوز در برنامه ارائه نشده است."
                 ) else listOf(
                     "Profile: account display information is visible to active users.",
-                    "Sessions: up to two devices are registered per account; revoke another device from Trusted devices.",
+                    "Sessions: there is no device-count limit; revoke any device from Trusted devices. Inactive sessions are cleaned up after 30 days.",
                     "App lock: the local lock uses the device's security mechanism and does not replace your account password.",
                     "Notifications: generic alerts are sent without message text.",
                     "Cleanup: daily messages are purged according to Tehran midnight scheduling; this does not mean cloud files are immediately deleted.",
