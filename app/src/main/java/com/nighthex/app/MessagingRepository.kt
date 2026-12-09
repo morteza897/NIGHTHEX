@@ -731,6 +731,9 @@ object MessagingRepository {
         fileName: String,
         onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): RepositoryResult<String> {
+        if (!ChatAttachmentPolicy.isValidUserId(userId)) {
+            return RepositoryResult(error = "شناسهٔ کاربر برای بارگذاری فایل معتبر نیست.")
+        }
         if (contentLength == 0L) return RepositoryResult(error = "فایل خالی است.")
         if (!ChatAttachmentPolicy.isWithinLimit(contentLength)) {
             return RepositoryResult(error = "حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.")
@@ -753,7 +756,7 @@ object MessagingRepository {
             }
             conn.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             conn.setRequestProperty("Authorization", "Bearer $token")
-            conn.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
+            conn.setRequestProperty("Content-Type", ChatAttachmentPolicy.safeMimeType(mime))
             conn.setRequestProperty("x-upsert", "false")
             conn.outputStream.use { output ->
                 input.use { source ->
@@ -762,10 +765,17 @@ object MessagingRepository {
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
+                        if (sent > ChatAttachmentPolicy.MAX_FILE_BYTES - count) {
+                            throw java.io.IOException("حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.")
+                        }
                         output.write(buffer, 0, count)
                         sent += count
                         onProgress(sent, contentLength)
                     }
+                    if (contentLength > 0L && sent != contentLength) {
+                        throw java.io.IOException("اندازهٔ فایل با مقدار اعلام‌شده مطابقت ندارد.")
+                    }
+                    if (sent == 0L) throw java.io.IOException("فایل خالی است.")
                     output.flush()
                 }
             }
@@ -779,8 +789,8 @@ object MessagingRepository {
     }
 
     fun deleteChatAttachment(token: String, path: String): RepositoryResult<Boolean> {
-        val safePath = path.substringAfterLast('/').trim()
-        if (token.isBlank() || safePath.isBlank() || safePath != path || safePath.contains("..")) {
+        val safePath = path.trim()
+        if (token.isBlank() || !ChatAttachmentPolicy.isValidObjectPath(safePath)) {
             return RepositoryResult(error = "Invalid attachment path.")
         }
         var conn: HttpURLConnection? = null
@@ -808,6 +818,9 @@ object MessagingRepository {
     }
 
     fun createChatAttachmentSignedUrl(token: String, path: String): RepositoryResult<String> {
+        if (token.isBlank() || !ChatAttachmentPolicy.isValidObjectPath(path)) {
+            return RepositoryResult(error = "Invalid attachment path.")
+        }
         var conn: HttpURLConnection? = null
         return try {
             conn = URL("${SupabaseConfig.URL}/storage/v1/object/sign/nighthex-chat-media/${encodedPath(path)}")
