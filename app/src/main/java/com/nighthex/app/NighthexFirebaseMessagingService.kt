@@ -1,14 +1,13 @@
 package com.nighthex.app
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
@@ -31,8 +30,11 @@ class NighthexFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val appInForeground = ProcessLifecycleOwner.get().lifecycle.currentState
-            .isAtLeast(Lifecycle.State.STARTED)
+        val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val appInForeground = activityManager.runningAppProcesses
+            ?.any { it.processName == packageName &&
+                it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            } == true
         if (!NotificationModePolicy.shouldDeliver(
                 NotificationModePolicy.read(applicationContext), appInForeground
             )
