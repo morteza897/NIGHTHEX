@@ -2175,7 +2175,7 @@ private fun ConversationScreen(
                                 }
                             }
                             Text(
-                                if (fa) "\$totalVotes رأی" else "\$totalVotes votes",
+                                if (fa) "$totalVotes رأی" else "$totalVotes votes",
                                 color = palette.muted, fontSize = 10.sp
                             )
                         }
@@ -2465,7 +2465,7 @@ private fun ConversationScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text(if (fa) "گزینه \${index + 1}" else "Option \${index + 1}") },
+                            label = { Text(if (fa) "گزینه ${index + 1}" else "Option ${index + 1}") },
                             singleLine = true
                         )
                     }
