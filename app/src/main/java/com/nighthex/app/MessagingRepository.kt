@@ -122,8 +122,6 @@ data class RepositoryResult<T>(
 }
 
 object MessagingRepository {
-    private const val CHAT_ATTACHMENT_MAX_BYTES = 50L * 1024L * 1024L
-
     private fun encoded(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name())
 
@@ -734,7 +732,7 @@ object MessagingRepository {
         onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): RepositoryResult<String> {
         if (contentLength == 0L) return RepositoryResult(error = "فایل خالی است.")
-        if (contentLength > CHAT_ATTACHMENT_MAX_BYTES) {
+        if (!ChatAttachmentPolicy.isWithinLimit(contentLength)) {
             return RepositoryResult(error = "حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.")
         }
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "attachment.bin" }
