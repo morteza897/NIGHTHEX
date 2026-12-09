@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
@@ -29,12 +31,18 @@ class NighthexFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val eventId = message.data["post_id"]?.takeIf(String::isNotBlank)
-            ?: message.messageId.orEmpty()
-        if (!NotificationDeduplicationPolicy.claim(applicationContext, eventId)) return
+        val appInForeground = ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(Lifecycle.State.STARTED)
+        if (!NotificationModePolicy.shouldDeliver(
+                NotificationModePolicy.read(applicationContext), appInForeground
+            )
+        ) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
+        val eventId = message.data["post_id"]?.takeIf(String::isNotBlank)
+            ?: message.messageId.orEmpty()
+        if (!NotificationDeduplicationPolicy.claim(applicationContext, eventId)) return
         ensureNotificationChannel()
 
         val openApp = Intent(this, MainActivity::class.java).apply {
