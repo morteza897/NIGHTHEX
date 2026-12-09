@@ -484,10 +484,13 @@ private fun MessagingShell(
             val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             val notificationPrefs = context.getSharedPreferences("nighthex", 0)
-            if (!notificationGranted && !notificationPrefs.getBoolean("notification_permission_asked", false)) {
+            val notificationMode = NotificationModePolicy.read(context)
+            if (notificationMode != NotificationModePolicy.OFF && !notificationGranted &&
+                !notificationPrefs.getBoolean("notification_permission_asked", false)
+            ) {
                 notificationPrefs.edit().putBoolean("notification_permission_asked", true).apply()
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else if (notificationGranted) {
+            } else if (notificationGranted && notificationMode == NotificationModePolicy.ALWAYS) {
                 // Fetch the OS-managed FCM token, store it encrypted, and register it
                 // against the authenticated account through the server-validated Edge Function.
                 withContext(Dispatchers.IO) {
@@ -4456,18 +4459,42 @@ private fun SettingsScreen(
             }
         }
 
+        val notificationMode = remember {
+            mutableStateOf(NotificationModePolicy.read(context))
+        }
         SettingsRow(
             if (fa) "تنظیمات اعلان‌ها" else "Notification settings",
-            if (fa) "فعال‌سازی اعلان‌های NIGHTHEX در تنظیمات اندروید" else "Enable NIGHTHEX notifications in Android settings",
+            when (notificationMode.value) {
+                NotificationModePolicy.OFF -> if (fa) "خاموش" else "Off"
+                NotificationModePolicy.FOREGROUND_ONLY -> if (fa) "فقط هنگام باز بودن برنامه" else "Foreground only"
+                else -> if (fa) "همیشه (پس‌زمینه و برنامه باز)" else "Always (background and foreground)"
+            },
             "🔔", palette
         ) {
-            val notificationSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            val nextMode = when (notificationMode.value) {
+                NotificationModePolicy.ALWAYS -> NotificationModePolicy.FOREGROUND_ONLY
+                NotificationModePolicy.FOREGROUND_ONLY -> NotificationModePolicy.OFF
+                else -> NotificationModePolicy.ALWAYS
             }
-            runCatching { context.startActivity(notificationSettings) }
-                .onFailure {
-                    draftStatus = if (fa) "تنظیمات اعلان‌های اندروید باز نشد." else "Could not open Android notification settings."
+            notificationMode.value = nextMode
+            NotificationModePolicy.write(context, nextMode)
+            if (nextMode != NotificationModePolicy.ALWAYS) {
+                context.stopService(Intent(context, NighthexNtfyService::class.java))
+            } else if (accessToken.isNotBlank()) {
+                scope.launch {
+                    val topic = withContext(Dispatchers.IO) {
+                        MessagingRepository.getNtfyTopic(accessToken, deviceId)
+                    }.value
+                    if (topic != null) {
+                        SessionStore.saveNtfyTopic(context, topic)
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, NighthexNtfyService::class.java)
+                                .putExtra(NighthexNtfyService.EXTRA_TOPIC, topic)
+                        )
+                    }
                 }
+            }
         }
 
         SettingsRow(
