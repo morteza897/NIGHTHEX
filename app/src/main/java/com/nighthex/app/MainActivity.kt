@@ -2013,36 +2013,54 @@ private fun ConversationScreen(
     LaunchedEffect(entry.id, accessToken, messagesRetry) {
         if (accessToken.isNotBlank()) {
             messagesLoading = rows.isEmpty()
-            val result = withContext(Dispatchers.IO) {
-                when (entry.type) {
-                    "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
-                    "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
-                    else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
-                }
-            }
-            result.value?.let { rows.clear(); rows.addAll(it) }
-            status = result.error.orEmpty()
-            messagesLoading = false
-            while (true) {
-                when (entry.type) {
-                    "main" -> withContext(Dispatchers.IO) {
-                        MessagingRepository.markNighthexRead(accessToken)
-                    }
-                    "channel" -> Unit
-                    else -> withContext(Dispatchers.IO) {
-                        MessagingRepository.markConversationRead(accessToken, entry.id)
-                    }
-                }
-                delay(7000)
-                val refreshed = withContext(Dispatchers.IO) {
+            val loadLatest: suspend () -> RepositoryResult<List<ChatMessage>> = {
+                withContext(Dispatchers.IO) {
                     when (entry.type) {
                         "main" -> MessagingRepository.loadMainChannelPosts(accessToken)
                         "channel" -> MessagingRepository.loadChannelPosts(accessToken, entry.id)
                         else -> MessagingRepository.loadConversationMessages(accessToken, entry.id)
                     }
                 }
-                refreshed.value?.let { rows.clear(); rows.addAll(it) }
-                status = refreshed.error.orEmpty()
+            }
+            val result = loadLatest()
+            result.value?.let { rows.clear(); rows.addAll(it) }
+            status = result.error.orEmpty()
+            messagesLoading = false
+
+            val realtimeTable = if (entry.type == "conversation") "messages" else "channel_posts"
+            val realtimeColumn = if (entry.type == "conversation") "conversation_id" else "channel_id"
+            val subscription = RealtimeMessageSubscription(
+                accessToken = accessToken,
+                table = realtimeTable,
+                filterColumn = realtimeColumn,
+                filterValue = entry.id
+            ) {
+                scope.launch {
+                    val refreshed = loadLatest()
+                    refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                    if (refreshed.error != null) status = refreshed.error
+                }
+            }
+            subscription.start()
+            try {
+                while (true) {
+                    when (entry.type) {
+                        "main" -> withContext(Dispatchers.IO) {
+                            MessagingRepository.markNighthexRead(accessToken)
+                        }
+                        "channel" -> Unit
+                        else -> withContext(Dispatchers.IO) {
+                            MessagingRepository.markConversationRead(accessToken, entry.id)
+                        }
+                    }
+                    // Recovery refresh every 30 seconds; normal message updates arrive over Realtime.
+                    delay(30_000)
+                    val refreshed = loadLatest()
+                    refreshed.value?.let { rows.clear(); rows.addAll(it) }
+                    if (refreshed.error != null) status = refreshed.error
+                }
+            } finally {
+                subscription.close()
             }
         } else {
             messagesLoading = false
