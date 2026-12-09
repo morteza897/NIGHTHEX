@@ -4,19 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.transformer.Effects
-import androidx.media3.effect.Presentation
-import androidx.media3.transformer.Transformer
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 internal data class PreparedMedia(
     val file: File?,
@@ -48,8 +39,9 @@ internal object MediaUploadOptimizer {
                 PreparedMedia(null, mimeType, fileName, originalLength)
             mimeType.startsWith("image/") ->
                 optimizeImage(context, uri, mimeType, fileName, originalLength)
+            // Skip expensive pre-upload transcoding so video upload starts immediately.
             mimeType.startsWith("video/") ->
-                optimizeVideo(context, uri, mimeType, fileName, originalLength)
+                PreparedMedia(null, mimeType, fileName, originalLength)
             else -> PreparedMedia(null, mimeType, fileName, originalLength)
         }
     }
@@ -127,64 +119,4 @@ internal object MediaUploadOptimizer {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
-    private suspend fun optimizeVideo(
-        context: Context,
-        uri: Uri,
-        mimeType: String,
-        fileName: String,
-        originalLength: Long
-    ): PreparedMedia {
-        if (!shouldOptimizeVideo(originalLength)) {
-            return PreparedMedia(null, mimeType, fileName, originalLength)
-        }
-        val retriever = MediaMetadataRetriever()
-        val height = try {
-            retriever.setDataSource(context, uri)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                ?.toIntOrNull() ?: 0
-        } finally {
-            retriever.release()
-        }
-        if (height <= 0) return PreparedMedia(null, mimeType, fileName, originalLength)
-
-        val output = File.createTempFile("nhx_video_", ".mp4", context.cacheDir)
-        try {
-            transcodeVideo(context, uri, output, height > 1080)
-            if (!output.exists() || output.length() <= 0L || (originalLength > 0L && output.length() >= originalLength)) {
-                output.delete()
-                return PreparedMedia(null, mimeType, fileName, originalLength)
-            }
-            val safeBase = fileName.substringBeforeLast('.', fileName).ifBlank { "video" }
-            return PreparedMedia(output, "video/mp4", "$safeBase.mp4", output.length())
-        } catch (error: Exception) {
-            output.delete()
-            throw error
-        }
-    }
-
-    private suspend fun transcodeVideo(context: Context, uri: Uri, output: File, downscale: Boolean) =
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val transformer = Transformer.Builder(context)
-                .setVideoMimeType(MimeTypes.VIDEO_H264)
-                .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: androidx.media3.transformer.Composition, result: androidx.media3.transformer.ExportResult) {
-                    if (continuation.isActive) continuation.resume(Unit)
-                }
-
-                override fun onError(
-                    composition: androidx.media3.transformer.Composition,
-                    result: androidx.media3.transformer.ExportResult,
-                    exception: androidx.media3.transformer.ExportException
-                ) {
-                    if (continuation.isActive) continuation.resumeWithException(exception)
-                }
-            })
-                .build()
-            continuation.invokeOnCancellation { transformer.cancel() }
-            val item = androidx.media3.transformer.EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                .setEffects(Effects(emptyList(), if (downscale) listOf(Presentation.createForHeight(1080)) else emptyList()))
-                .build()
-            transformer.start(item, output.absolutePath)
-        }
 }
