@@ -62,7 +62,7 @@ GitHub Actions validates Kotlin compilation and JVM unit tests. A passing CI run
 
 Android notification permission is requested at runtime only on Android 13+. Android 9–12 use the platform's normal notification settings.
 
-**No APK has been generated.** APK packaging is intentionally reserved for the final release step after the integrated feature set and device tests are complete.
+**No signed release APK has been published.** Debug test-APK workflows are manual-only and release packaging is reserved for the final release step after the integrated feature set and device tests are complete.
 
 ## Notification privacy and service limits
 
