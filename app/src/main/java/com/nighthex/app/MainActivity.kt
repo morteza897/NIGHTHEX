@@ -2315,6 +2315,7 @@ private fun ConversationScreen(
                             if (palette.accent == Color(0xFFE0B85C)) { if (isOwnMessage) Color(0xD17A4D17) else Color(0xD11A120B) } else if (isOwnMessage) Color(0xFF164F85) else palette.card,
                             RoundedCornerShape(10.dp)
                         )
+                        .then(if (palette.accent == Color(0xFFE0B85C)) Modifier.border(0.8.dp, Color(0x997D5B2B), RoundedCornerShape(10.dp)) else Modifier)
                         .clickable {
                             selectedMessage = message
                             selectedMessageAction = "menu"
