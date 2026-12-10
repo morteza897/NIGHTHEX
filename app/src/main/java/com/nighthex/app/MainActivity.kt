@@ -31,7 +31,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.CachePolicy
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,7 +56,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -470,6 +475,43 @@ private data class InboxEntry(
 )
 
 @Composable
+private fun RoyalThemeBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF080604), Color(0xFF241509), Color(0xFF120B06)), startY = 0f, endY = h))
+        drawRect(brush = Brush.radialGradient(listOf(Color(0x66D28B2C), Color(0x00D28B2C)), center = Offset(w * 0.78f, h * 0.46f), radius = w * 0.72f))
+        val gold = Color(0x99D4A04A)
+        drawCircle(Color(0x557A5425), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 3f))
+        drawCircle(gold, radius = w * 0.29f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 1.5f))
+        drawCircle(Color(0x332D1A0B), radius = w * 0.245f, center = Offset(w * 0.5f, h * 0.19f))
+        drawCircle(Color(0x66C18B3D), radius = w * 0.105f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 2f))
+        drawCircle(Color(0x77C18B3D), radius = w * 0.055f, center = Offset(w * 0.5f, h * 0.19f))
+        for (i in 0 until 16) {
+            val angle = Math.PI * 2.0 * i / 16.0
+            val cx = w * 0.5f; val cy = h * 0.19f
+            drawLine(Color(0x668F632D), Offset(cx + kotlin.math.cos(angle).toFloat() * w * 0.12f, cy + kotlin.math.sin(angle).toFloat() * w * 0.12f), Offset(cx + kotlin.math.cos(angle).toFloat() * w * 0.205f, cy + kotlin.math.sin(angle).toFloat() * w * 0.205f), 2.2f)
+        }
+        fun column(x: Float, top: Float, width: Float, height: Float) {
+            val rect = androidx.compose.ui.geometry.Size(width, height)
+            drawRect(Color(0x663B2818), Offset(x, top), rect)
+            drawRect(Color(0x887C582D), Offset(x, top), rect, style = Stroke(width = 2f))
+            drawRect(Color(0xAA8A632F), Offset(x - width * 0.12f, top), androidx.compose.ui.geometry.Size(width * 1.24f, height * 0.055f))
+            drawRect(Color(0xAA8A632F), Offset(x - width * 0.12f, top + height * 0.92f), androidx.compose.ui.geometry.Size(width * 1.24f, height * 0.08f))
+            for (j in 1..4) { val yy = top + height * j / 5f; drawLine(Color(0x557A5425), Offset(x + 2f, yy), Offset(x + width - 2f, yy), 1.2f) }
+        }
+        column(w * 0.035f, h * 0.38f, w * 0.12f, h * 0.43f)
+        column(w * 0.84f, h * 0.31f, w * 0.12f, h * 0.50f)
+        column(w * 0.22f, h * 0.60f, w * 0.08f, h * 0.22f)
+        column(w * 0.70f, h * 0.57f, w * 0.08f, h * 0.25f)
+        drawCircle(Color(0x44E39A35), radius = w * 0.19f, center = Offset(w * 0.78f, h * 0.55f))
+        for (i in 0..12) { val y = h * (0.78f + i * 0.016f); drawLine(Color(0x338B642F), Offset(w * 0.08f, y), Offset(w * 0.94f, y), 1f + i * 0.08f) }
+        drawRect(Color(0x887A5425), Offset(5f, 5f), androidx.compose.ui.geometry.Size(w - 10f, h - 10f), style = Stroke(width = 2f))
+        drawRect(Color(0x447A5425), Offset(13f, 13f), androidx.compose.ui.geometry.Size(w - 26f, h - 26f), style = Stroke(width = 1f))
+    }
+}
+
+@Composable
 private fun MessagingShell(
     fa: Boolean,
     palette: NightTheme,
@@ -554,11 +596,11 @@ private fun MessagingShell(
     }
 
     Scaffold(
-        containerColor = palette.background,
+        containerColor = if (selectedTheme == "royal") Color.Transparent else palette.background,
         bottomBar = {
             if (openedEntry == null && !showSavedMessages) {
                 NavigationBar(
-                    containerColor = palette.surface,
+                    containerColor = if (selectedTheme == "royal") Color(0xE6100B07) else palette.surface,
                     contentColor = palette.accent
                 ) {
                     val items = if (fa) listOf(
@@ -590,15 +632,16 @@ private fun MessagingShell(
         }
     ) { padding ->
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(padding).background(palette.background),
+            modifier = Modifier.fillMaxSize().padding(padding).background(if (selectedTheme == "royal" && selectedTab != 2) Color.Transparent else palette.background),
             contentAlignment = Alignment.TopCenter
         ) {
+            if (selectedTheme == "royal" && selectedTab != 2) RoyalThemeBackdrop(Modifier.fillMaxSize())
             val contentWidthLimit = nighthexContentWidthLimitDp(maxWidth.value.toInt()).dp
             Column(
                 modifier = Modifier.fillMaxHeight()
                     .widthIn(max = contentWidthLimit)
                     .fillMaxWidth()
-                    .background(palette.background)
+                    .background(if (selectedTheme == "royal" && selectedTab != 2) Color.Transparent else palette.background)
             ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
@@ -627,7 +670,7 @@ private fun MessagingShell(
                     letterSpacing = 2.sp
                 )
             }
-            HorizontalDivider(color = palette.border)
+            HorizontalDivider(color = if (selectedTheme == "royal" && selectedTab != 2) Color(0x668D642C) else palette.border)
             key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
@@ -1365,8 +1408,9 @@ private fun InboxRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-            .background(palette.surface, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(13.dp),
+            .background(if (palette.accent == Color(0xFFE0B85C)) Color(0xC91A120B) else palette.surface, RoundedCornerShape(12.dp))
+            .then(if (palette.accent == Color(0xFFE0B85C)) Modifier.border(0.7.dp, Color(0x887D5B2B), RoundedCornerShape(12.dp)) else Modifier)
+            .clickable(onClick = onClick).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2266,10 +2310,10 @@ private fun ConversationScreen(
                     horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
                 ) {
                 Column(
-                    Modifier.fillMaxWidth(0.88f)
+                    Modifier.fillMaxWidth(if (palette.accent == Color(0xFFE0B85C)) 0.82f else 0.88f)
                         .background(
-                            if (isOwnMessage) Color(0xFF164F85) else palette.card,
-                            RoundedCornerShape(12.dp)
+                            if (palette.accent == Color(0xFFE0B85C)) { if (isOwnMessage) Color(0xD17A4D17) else Color(0xD11A120B) } else if (isOwnMessage) Color(0xFF164F85) else palette.card,
+                            RoundedCornerShape(10.dp)
                         )
                         .clickable {
                             selectedMessage = message
