@@ -1408,8 +1408,8 @@ private fun InboxRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-            .background(if (palette.accent == Color(0xFFE0B85C)) Color(0xC91A120B) else palette.surface, RoundedCornerShape(12.dp))
-            .then(if (palette.accent == Color(0xFFE0B85C)) Modifier.border(0.7.dp, Color(0x887D5B2B), RoundedCornerShape(12.dp)) else Modifier)
+            .background(palette.surface.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+            .border(0.8.dp, palette.border.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2310,12 +2310,13 @@ private fun ConversationScreen(
                     horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
                 ) {
                 Column(
-                    Modifier.fillMaxWidth(if (palette.accent == Color(0xFFE0B85C)) 0.82f else 0.88f)
+                    Modifier.fillMaxWidth(0.82f)
                         .background(
-                            if (palette.accent == Color(0xFFE0B85C)) { if (isOwnMessage) Color(0xD17A4D17) else Color(0xD11A120B) } else if (isOwnMessage) Color(0xFF164F85) else palette.card,
-                            RoundedCornerShape(10.dp)
+                            if (isOwnMessage) palette.accent.copy(alpha = 0.24f)
+                            else palette.surface.copy(alpha = 0.82f),
+                            RoundedCornerShape(11.dp)
                         )
-                        .then(if (palette.accent == Color(0xFFE0B85C)) Modifier.border(0.8.dp, Color(0x997D5B2B), RoundedCornerShape(10.dp)) else Modifier)
+                        .border(0.8.dp, palette.border.copy(alpha = 0.9f), RoundedCornerShape(11.dp))
                         .clickable {
                             selectedMessage = message
                             selectedMessageAction = "menu"
