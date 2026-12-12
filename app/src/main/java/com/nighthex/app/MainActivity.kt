@@ -3706,6 +3706,8 @@ private fun SettingsScreen(
     var profileStatus by remember { mutableStateOf("") }
     var profileExpanded by remember { mutableStateOf(false) }
     var profileBio by remember { mutableStateOf("") }
+    var profileAvatarUrl by remember { mutableStateOf("") }
+    var avatarUploading by remember { mutableStateOf(false) }
     var accountActivity by remember { mutableStateOf<AccountActivity?>(null) }
     var accountActivityError by remember { mutableStateOf("") }
     var accountActivityExpanded by remember { mutableStateOf(false) }
@@ -3730,6 +3732,24 @@ private fun SettingsScreen(
     var suspensionHours by remember { mutableIntStateOf(24) }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !avatarUploading) {
+            scope.launch {
+                avatarUploading = true
+                profileStatus = if (fa) "در حال بارگذاری تصویر پروفایل..." else "Uploading profile picture..."
+                val result = withContext(Dispatchers.IO) {
+                    AvatarStorageRepository.uploadAvatar(context, uri, accessToken, userId)
+                }
+                if (result.isSuccess) {
+                    profileAvatarUrl = result.value.orEmpty()
+                    profileStatus = if (fa) "تصویر پروفایل ذخیره شد." else "Profile picture saved."
+                } else {
+                    profileStatus = result.error ?: if (fa) "ذخیره تصویر ناموفق بود." else "Could not save profile picture."
+                }
+                avatarUploading = false
+            }
+        }
+    }
     var devicesExpanded by remember { mutableStateOf(false) }
     var deviceSessions by remember { mutableStateOf<List<DeviceSession>>(emptyList()) }
     var devicesLoading by remember { mutableStateOf(false) }
@@ -3783,6 +3803,7 @@ private fun SettingsScreen(
         profileUsername = profile?.username.orEmpty()
         profileDisplayName = profile?.displayName.orEmpty()
         profileBio = profile?.bio.orEmpty()
+        profileAvatarUrl = profile?.avatarUrl.orEmpty()
         profileLoading = false
     }
     LaunchedEffect(selectedAdminMember?.userId, accessToken) {
@@ -4086,13 +4107,22 @@ private fun SettingsScreen(
                         color = palette.card
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                profileDisplayName.trim().firstOrNull()?.uppercase()
-                                    ?: profileUsername.firstOrNull()?.uppercase() ?: "N",
-                                color = palette.accent,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (profileAvatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = profileAvatarUrl,
+                                    contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    profileDisplayName.trim().firstOrNull()?.uppercase()
+                                        ?: profileUsername.firstOrNull()?.uppercase() ?: "N",
+                                    color = palette.accent,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(12.dp))
@@ -4111,6 +4141,28 @@ private fun SettingsScreen(
                         )
                     }
                 }
+                TextButton(
+                    onClick = { avatarPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+                    enabled = !profileLoading && !profileSaving && !avatarUploading,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                ) {
+                    Text(
+                        if (avatarUploading) {
+                            if (fa) "در حال ذخیره..." else "Saving..."
+                        } else if (fa) {
+                            if (profileAvatarUrl.isBlank()) "انتخاب تصویر پروفایل" else "تغییر تصویر پروفایل"
+                        } else {
+                            if (profileAvatarUrl.isBlank()) "Choose profile picture" else "Change profile picture"
+                        },
+                        color = palette.accent
+                    )
+                }
+                Text(
+                    if (fa) "فرمت‌های JPG، PNG و WEBP؛ حداکثر ۳ مگابایت." else "JPG, PNG or WEBP; maximum 3 MB.",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 OutlinedTextField(
                     value = profileDisplayName,
                     onValueChange = { profileDisplayName = it.take(48) },
