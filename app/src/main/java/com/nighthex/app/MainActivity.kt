@@ -2043,8 +2043,8 @@ private fun ConversationScreen(
                         insertedUri = destination
                         try {
                             val connection = java.net.URL(url).openConnection()
-                            connection.connectTimeout = 20000
-                            connection.readTimeout = 30000
+                            connection.connectTimeout = 30000
+                            connection.readTimeout = 120000
                             val http = connection as? java.net.HttpURLConnection
                             if (http != null && http.responseCode !in 200..299) {
                                 error("Media download failed (${http.responseCode}).")
