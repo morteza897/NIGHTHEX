@@ -79,12 +79,12 @@ object AvatarStorageRepository {
                 return CloudStorageResult(error = "Profile picture upload failed ($code). ${detail.take(180)}")
             }
 
-            val publicUrl = "${SupabaseConfig.URL}/storage/v1/object/public/$BUCKET/$objectPath?v=${System.currentTimeMillis()}"
-            val saved = UserProfileRepository.updateAvatarUrl(userId, accessToken, publicUrl)
+            val privateUrl = "${SupabaseConfig.URL}/storage/v1/object/$BUCKET/$objectPath?v=${System.currentTimeMillis()}"
+            val saved = UserProfileRepository.updateAvatarUrl(userId, accessToken, privateUrl)
             if (!saved) {
                 CloudStorageResult(error = "Image uploaded, but the profile could not be updated. Please try again.")
             } else {
-                CloudStorageResult(value = publicUrl)
+                CloudStorageResult(value = privateUrl)
             }
         } catch (error: Exception) {
             CloudStorageResult(error = error.message ?: "Profile picture upload failed.")
