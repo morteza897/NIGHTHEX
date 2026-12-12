@@ -2470,6 +2470,7 @@ private fun ConversationScreen(
                     }
                     if (poll != null) {
                         val summary = pollVotes[message.id] ?: PollVoteSummary(emptyMap(), null)
+                        var showPollStatus by remember(message.id) { mutableStateOf(false) }
                         val totalVotes = summary.counts.values.sum()
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 5.dp)
@@ -2524,6 +2525,80 @@ private fun ConversationScreen(
                                 if (fa) "$totalVotes رأی" else "$totalVotes votes",
                                 color = palette.muted, fontSize = 10.sp
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { showPollStatus = true }) {
+                                    Text(if (fa) "مشاهده وضعیت" else "View status")
+                                }
+                                if (summary.myOption != null) {
+                                    TextButton(
+                                        enabled = !pollBusy,
+                                        onClick = {
+                                            scope.launch {
+                                                pollBusy = true
+                                                val removed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.removePollVote(
+                                                        accessToken, entry.type, message.id, userId
+                                                    )
+                                                }
+                                                if (removed.isSuccess) {
+                                                    val refreshed = withContext(Dispatchers.IO) {
+                                                        MessagingRepository.loadPollVotes(
+                                                            accessToken, entry.type, listOf(message.id), userId
+                                                        )
+                                                    }
+                                                    refreshed.value?.let { pollVotes = pollVotes + it }
+                                                    status = ""
+                                                } else status = removed.error.orEmpty()
+                                                pollBusy = false
+                                            }
+                                        }
+                                    ) {
+                                        Text(if (fa) "پس گرفتن رأی" else "Withdraw vote")
+                                    }
+                                }
+                            }
+                            if (showPollStatus) {
+                                AlertDialog(
+                                    onDismissRequest = { showPollStatus = false },
+                                    title = { Text(if (fa) "وضعیت نظرسنجی" else "Poll status") },
+                                    text = {
+                                        Column(
+                                            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            poll.options.forEachIndexed { optionIndex, option ->
+                                                Text(
+                                                    "$option (${summary.counts[optionIndex] ?: 0})",
+                                                    color = palette.accent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                val voters = summary.voters[optionIndex].orEmpty()
+                                                if (voters.isEmpty()) {
+                                                    Text(if (fa) "هنوز رأیی ثبت نشده" else "No votes yet",
+                                                        color = palette.muted, fontSize = 12.sp)
+                                                } else {
+                                                    voters.forEach { voter ->
+                                                        Text(
+                                                            if (voter.username.isBlank()) voter.displayName
+                                                            else "${voter.displayName}  @${voter.username}",
+                                                            color = Color.White, fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { showPollStatus = false }) {
+                                            Text(if (fa) "بستن" else "Close")
+                                        }
+                                    }
+                                )
+                            }
                         }
                     } else if (message.body.isNotBlank() && !message.body.startsWith("NIGHTHEX_STICKER:")) {
                         Text(message.body, color = Color.White, fontSize = 13.sp)
