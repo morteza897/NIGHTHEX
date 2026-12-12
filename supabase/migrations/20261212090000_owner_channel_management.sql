@@ -87,3 +87,17 @@ language sql stable security invoker set search_path='' as $$ select * from priv
 revoke all on function public.owner_list_channel_members(uuid) from public,anon,authenticated;
 grant execute on function public.owner_list_channel_members(uuid) to authenticated;
 grant execute on function private.nighthex_impl_owner_list_channel_members(uuid) to authenticated,service_role;
+ 
+create or replace function private.nighthex_impl_owner_unsuspend_channel_member(p_channel_id uuid,p_user_id uuid)
+returns boolean language plpgsql volatile security definer set search_path=''
+as $$ begin
+ if auth.uid() is null or not public.is_account_active() then raise exception 'Active sign-in required' using errcode='42501'; end if;
+ if not exists(select 1 from public.channels c where c.id=p_channel_id and c.owner_id=(select auth.uid())) then raise exception 'Only the channel owner can manage suspensions' using errcode='42501'; end if;
+ delete from private.nighthex_channel_suspensions where channel_id=p_channel_id and user_id=p_user_id;
+ return found;
+end; $$;
+create or replace function public.owner_unsuspend_channel_member(p_channel_id uuid,p_user_id uuid)
+returns boolean language sql volatile security invoker set search_path='' as $$ select private.nighthex_impl_owner_unsuspend_channel_member($1,$2); $$;
+revoke all on function public.owner_unsuspend_channel_member(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.owner_unsuspend_channel_member(uuid,uuid) to authenticated;
+grant execute on function private.nighthex_impl_owner_unsuspend_channel_member(uuid,uuid) to authenticated,service_role;
