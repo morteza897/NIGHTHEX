@@ -1,0 +1,78 @@
+name: NIGHTHEX experimental signed APK
+
+on:
+  push:
+    branches:
+      - feature/royal-persian-floating-ui
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-experimental-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Require signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.NIGHTHEX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NIGHTHEX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NIGHTHEX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NIGHTHEX_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.NIGHTHEX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NIGHTHEX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NIGHTHEX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NIGHTHEX_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nighthex-release.keystore"
+          test -s "$RUNNER_TEMP/nighthex-release.keystore"
+          echo "NIGHTHEX_KEYSTORE_PATH=$RUNNER_TEMP/nighthex-release.keystore" >> "$GITHUB_ENV"
+          echo "NIGHTHEX_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "NIGHTHEX_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "NIGHTHEX_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Run unit tests and build signed experimental APK
+        run: |
+          gradle :app:testDebugUnitTest :app:assembleRelease \
+            -PversionName=1.0.6 \
+            -PversionCode=10006
+
+      - name: Verify APK signature
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
+
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NIGHTHEX-experimental-v1.0.6
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
