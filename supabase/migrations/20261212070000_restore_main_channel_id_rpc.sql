@@ -1,7 +1,6 @@
 -- Restore the authenticated public RPC used by the Android client.
--- The implementation was moved to private.nighthex_impl_ensure_main_channel_member
--- by 20261209084500_move_remaining_security_definers_private.sql.
-create or replace function public.get_main_channel_id()
+-- The membership implementation was moved into the private schema.
+create or replace function private.nighthex_impl_get_main_channel_id()
 returns uuid
 language plpgsql
 volatile
@@ -20,5 +19,18 @@ begin
 end;
 $$;
 
-revoke all on function public.get_main_channel_id() from public, anon;
+revoke all on function private.nighthex_impl_get_main_channel_id() from public, anon;
+grant execute on function private.nighthex_impl_get_main_channel_id() to authenticated;
+
+create or replace function public.get_main_channel_id()
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+    select private.nighthex_impl_get_main_channel_id();
+$$;
+
+revoke all on function public.get_main_channel_id() from public, anon, authenticated;
 grant execute on function public.get_main_channel_id() to authenticated;
