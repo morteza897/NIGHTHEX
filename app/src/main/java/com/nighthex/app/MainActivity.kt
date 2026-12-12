@@ -2941,20 +2941,12 @@ private fun ConversationScreen(
         val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
         val canDelete = canEdit || (isAdmin && entry.type == "main")
         AlertDialog(
-            modifier = Modifier.widthIn(max = 304.dp),
-            shape = RoundedCornerShape(22.dp),
-            tonalElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 280.dp),
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 16.dp,
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
-            title = {
-                Text(
-                    when (selectedMessageAction) {
-                        "edit" -> if (fa) "ویرایش پیام" else "Edit message"
-                        "react" -> if (fa) "واکنش به پیام" else "React to message"
-                        "report" -> if (fa) "گزارش پیام" else "Report message"
-                        else -> if (fa) "گزینه‌های پیام" else "Message options"
-                    }
-                )
-            },
+            title = null,
+            containerColor = palette.surface.copy(alpha = 0.78f),
             text = {
                 if (selectedMessageAction == "react") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3011,8 +3003,12 @@ private fun ConversationScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            Modifier.fillMaxWidth()
+                                .offset(y = (-10).dp)
+                                .background(Color(0xD92A2930), RoundedCornerShape(24.dp))
+                                .border(1.dp, palette.accent.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😁").forEach { emoji ->
@@ -3162,10 +3158,6 @@ private fun ConversationScreen(
                             }
                         }
                     ) { Text(if (actionLoading) "…" else if (fa) "ذخیره" else "Save") }
-                } else {
-                    TextButton(onClick = { selectedMessage = null }) {
-                        Text(if (fa) "بستن" else "Close")
-                    }
                 }
             },
             dismissButton = {
