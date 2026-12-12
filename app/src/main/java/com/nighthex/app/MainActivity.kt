@@ -2943,10 +2943,10 @@ private fun ConversationScreen(
         AlertDialog(
             modifier = Modifier.widthIn(max = 280.dp),
             shape = RoundedCornerShape(24.dp),
-            tonalElevation = 16.dp,
+            tonalElevation = 0.dp,
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
             title = null,
-            containerColor = palette.surface.copy(alpha = 0.78f),
+            containerColor = Color.Transparent,
             text = {
                 if (selectedMessageAction == "react") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3511,6 +3511,7 @@ private fun SettingsScreen(
     var profileBio by remember { mutableStateOf("") }
     var accountActivity by remember { mutableStateOf<AccountActivity?>(null) }
     var accountActivityError by remember { mutableStateOf("") }
+    var accountActivityExpanded by remember { mutableStateOf(false) }
     var selectedAdminMember by remember { mutableStateOf<AdminMember?>(null) }
     var selectedAdminDetail by remember { mutableStateOf<AdminMemberDetail?>(null) }
     var selectedAdminChannels by remember { mutableStateOf<List<AdminMemberChannel>>(emptyList()) }
@@ -3568,10 +3569,16 @@ private fun SettingsScreen(
             }
         }
     }
+    LaunchedEffect(accountActivityExpanded, accessToken) {
+        if (accountActivityExpanded && accountActivity == null) {
+            val activity = withContext(Dispatchers.IO) {
+                MessagingRepository.loadMyAccountActivity(accessToken)
+            }
+            accountActivity = activity.value
+            accountActivityError = activity.error.orEmpty()
+        }
+    }
     LaunchedEffect(accessToken, userId) {
-        val activity = withContext(Dispatchers.IO) { MessagingRepository.loadMyAccountActivity(accessToken) }
-        accountActivity = activity.value
-        accountActivityError = activity.error.orEmpty()
         profileLoading = true
         val profile = withContext(Dispatchers.IO) {
             UserProfileRepository.getProfile(userId, accessToken)
@@ -3975,9 +3982,10 @@ private fun SettingsScreen(
             if (fa) "آمار فعالیت حساب" else "Account activity",
             if (fa) "تاریخ ساخت، آخرین فعالیت و نشست‌های فعال" else "Creation date, last activity and active sessions",
             "◷", palette
-        ) { }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
-            .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp)) {
+        ) { accountActivityExpanded = !accountActivityExpanded }
+        if (accountActivityExpanded) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
+                .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp)) {
             val stats = accountActivity
             if (stats == null) {
                 Text(accountActivityError.ifBlank { if (fa) "در حال دریافت آمار…" else "Loading account activity…" }, color = palette.muted, fontSize = 11.sp)
@@ -3995,6 +4003,7 @@ private fun SettingsScreen(
                         Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
             }
         }
 
