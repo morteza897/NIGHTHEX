@@ -92,6 +92,11 @@ data class MessageReport(
     val messageText: String, val reason: String, val status: String, val createdAt: String
 )
 
+data class AdminChannelMember(
+    val userId: String, val username: String, val displayName: String,
+    val joinedAt: String, val isSuspended: Boolean, val expiresAt: String?
+)
+
 data class ChannelSuspension(
     val userId: String, val username: String, val displayName: String,
     val reason: String, val expiresAt: String
@@ -1139,6 +1144,59 @@ object MessagingRepository {
         val result = request("rpc/admin_unsuspend_channel_member", token, "POST",
             JSONObject().put("p_channel_id", channelId).put("p_username", username))
         return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun loadChannelInviteCandidates(token: String, channelId: String): RepositoryResult<List<MemberDirectoryItem>> {
+        val result = request("rpc/list_channel_invite_candidates", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                MemberDirectoryItem(row.optString("user_id"), row.optString("username"),
+                    row.optString("display_name"), "")
+            })
+        } catch (_: Exception) { RepositoryResult(error = "Invite list could not be read.") }
+    }
+
+    fun deleteOwnedChannel(token: String, channelId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/delete_owned_channel", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun loadOwnedChannelMembers(token: String, channelId: String): RepositoryResult<List<AdminChannelMember>> {
+        val result = request("rpc/owner_list_channel_members", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                AdminChannelMember(
+                    userId = row.optString("user_id"), username = row.optString("username"),
+                    displayName = row.optString("display_name"), joinedAt = row.optString("joined_at"),
+                    isSuspended = row.optBoolean("is_suspended"),
+                    expiresAt = row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
+                )
+            })
+        } catch (_: Exception) { RepositoryResult(error = "Channel members could not be read.") }
+    }
+
+    fun ownerRemoveChannelMember(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/owner_remove_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun ownerSuspendChannelMember(
+        token: String, channelId: String, userId: String, hours: Int, reason: String
+    ): RepositoryResult<String> {
+        val result = request("rpc/owner_suspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId)
+                .put("p_hours", hours).put("p_reason", reason))
+        return result.value?.let { RepositoryResult(value = it) } ?: RepositoryResult(error = result.error)
     }
 
     fun createChannel(
