@@ -4857,7 +4857,11 @@ private fun SettingsScreen(
 
         SettingsRow(
             if (fa) "تم‌ها" else "Themes",
-            themeLabel(selectedTheme, fa),
+            if (themeExpanded) {
+                if (fa) "یک ظاهر را انتخاب کن" else "Choose an appearance"
+            } else {
+                themeLabel(selectedTheme, fa)
+            },
             "◐", palette
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
