@@ -1,4 +1,5 @@
 name: NIGHTHEX experimental signed APK
+# Build from the current theme branch; artifact only, never publish a release.
 
 on:
   push:
