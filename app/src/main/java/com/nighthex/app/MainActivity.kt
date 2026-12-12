@@ -4865,7 +4865,7 @@ private fun SettingsScreen(
             "◐", palette
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
-            listOf("default", "hacker", "tactical", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
+            listOf("hacker", "tactical", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
                 val theme = NightThemes.getValue(id)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
