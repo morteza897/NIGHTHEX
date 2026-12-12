@@ -27,7 +27,7 @@ object AvatarStorageRepository {
         }
 
         val mimeType = context.contentResolver.getType(uri)?.lowercase()
-        if (mimeType !in setOf("image/jpeg", "image/png", "image/webp")) {
+        if (mimeType == null || mimeType !in setOf("image/jpeg", "image/png", "image/webp")) {
             return CloudStorageResult(error = "Choose a JPG, PNG or WEBP image.")
         }
 
