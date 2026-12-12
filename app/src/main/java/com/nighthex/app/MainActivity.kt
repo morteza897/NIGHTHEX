@@ -123,7 +123,7 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
     "default" -> if (fa) "شب و ماه" else "Moonlit Persian Night"
     "hacker" -> if (fa) "سیمرغ" else "Simorgh"
     "tactical" -> if (fa) "تخت جمشید" else "Persepolis"
-    "royal" -> if (fa) "سلطنتی فارسی" else "Persian Royal"
+    "royal" -> "Persian Royal"
     "infernal_dragon" -> "Infernal Dragon"
     "moonlit_wolf" -> "Moonlit Wolf"
     "enchanted_forest" -> "Enchanted Forest"
@@ -680,34 +680,33 @@ private fun MessagingShell(
                     .fillMaxWidth()
                     .background(if (palette.homeWallpaper != null && selectedTab != 2) Color.Transparent else palette.background)
             ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (openedEntry != null || showSavedMessages) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = if (fa) "بازگشت" else "Back",
-                        tint = palette.accent,
-                        modifier = Modifier.size(25.dp)
-                            .graphicsLayer { rotationY = if (fa) 180f else 0f }
-                            .clickable {
-                                openedEntry = null
-                                showSavedMessages = false
-                            }
-                            .padding(end = 2.dp)
+            if (openedEntry == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showSavedMessages) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = if (fa) "بازگشت" else "Back",
+                            tint = palette.accent,
+                            modifier = Modifier.size(25.dp)
+                                .graphicsLayer { rotationY = if (fa) 180f else 0f }
+                                .clickable { showSavedMessages = false }
+                                .padding(end = 2.dp)
+                        )
+                    }
+                    Text(
+                        "NIGHTX",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
                     )
                 }
-                Text(
-                    "NIGHTX",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp
-                )
+                HorizontalDivider(color = palette.border.copy(alpha = 0.72f))
             }
-            HorizontalDivider(color = palette.border.copy(alpha = 0.72f))
             key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
@@ -780,7 +779,7 @@ private fun MessagingShell(
             }
             }
             }
-            if (!showSavedMessages) {
+            if (!showSavedMessages && openedEntry == null) {
                 NightlyCleanupBanner(
                     fa = fa,
                     palette = palette,
