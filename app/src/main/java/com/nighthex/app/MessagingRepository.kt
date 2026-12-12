@@ -55,7 +55,8 @@ data class ChatPoll(
 
 data class PollVoteSummary(
     val counts: Map<Int, Int>,
-    val myOption: Int?
+    val myOption: Int?,
+    val voters: Map<Int, List<ChatSenderProfile>> = emptyMap()
 )
 
 data class ChatSenderProfile(
@@ -622,19 +623,29 @@ object MessagingRepository {
             val rows = JSONArray(raw)
             val counts = linkedMapOf<String, MutableMap<Int, Int>>()
             val mine = linkedMapOf<String, Int>()
+            val voterRows = linkedMapOf<String, MutableList<Pair<String, Int>>>()
+            val voterIds = linkedSetOf<String>()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
                 val messageId = row.optString("message_id")
                 val user = row.optString("user_id")
                 val option = row.optInt("option_index", -1)
-                if (option >= 0) {
+                if (option >= 0 && user.isNotBlank()) {
                     val byOption = counts.getOrPut(messageId) { linkedMapOf() }
                     byOption[option] = (byOption[option] ?: 0) + 1
+                    voterRows.getOrPut(messageId) { mutableListOf() }.add(user to option)
+                    voterIds.add(user)
                     if (user == currentUserId) mine[messageId] = option
                 }
             }
+            val profiles = loadMessageSenderProfiles(token, voterIds.toList()).value.orEmpty()
             RepositoryResult(value = ids.associateWith { id ->
-                PollVoteSummary(counts[id].orEmpty(), mine[id])
+                val byOption = linkedMapOf<Int, MutableList<ChatSenderProfile>>()
+                voterRows[id].orEmpty().forEach { (voterId, option) ->
+                    val profile = profiles[voterId] ?: ChatSenderProfile("عضو", voterId.take(8))
+                    byOption.getOrPut(option) { mutableListOf() }.add(profile)
+                }
+                PollVoteSummary(counts[id].orEmpty(), mine[id], byOption)
             })
         } catch (_: Exception) {
             RepositoryResult(error = "Poll votes could not be read.")
@@ -661,6 +672,19 @@ object MessagingRepository {
                 .put("option_index", optionIndex),
             "resolution=merge-duplicates,return=minimal"
         )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
+    fun removePollVote(
+        token: String,
+        messageType: String,
+        messageId: String,
+        userId: String
+    ): RepositoryResult<Boolean> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        val query = "chat_poll_votes?message_type=eq.$type&message_id=eq.${encoded(messageId)}&user_id=eq.${encoded(userId)}"
+        val result = request(query, token, "DELETE", prefer = "return=minimal")
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
     }
