@@ -32,6 +32,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.CachePolicy
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +94,9 @@ private data class NightTheme(
     val card: Color,
     val accent: Color,
     val muted: Color,
-    val border: Color
+    val border: Color,
+    val homeWallpaper: Int? = null,
+    val chatWallpaper: Int? = null
 )
 
 private val NightThemes = mapOf(
@@ -102,8 +106,14 @@ private val NightThemes = mapOf(
     "hacker" to NightTheme(Color(0xFF03110F), Color(0xFF08201D), Color(0xFF10312B), Color(0xFF35D6B0), Color(0xFF91BFB3), Color(0xFF20564A)),
     // Tactical: Persepolis at night, midnight stone and aged bronze.
     "tactical" to NightTheme(Color(0xFF11131B), Color(0xFF1B202B), Color(0xFF282D39), Color(0xFFD0A36A), Color(0xFFB5B1A8), Color(0xFF51483D)),
-    // Royal: Persian imperial black and gold.
-    "royal" to NightTheme(Color(0xFF100C0A), Color(0xFF1D1712), Color(0xFF2B2118), Color(0xFFE0B85C), Color(0xFFC2B49A), Color(0xFF5A4325))
+    // Royal: Persian imperial black and gold, with dedicated home/chat art.
+    "royal" to NightTheme(Color(0xFF100C0A), Color(0xC61D1712), Color(0xB82B2118), Color(0xFFE0B85C), Color(0xFFC2B49A), Color(0x995A4325), R.drawable.persian_royal_home, R.drawable.persian_royal_chat),
+    // Infernal Dragon: obsidian, ember red and restrained molten gold.
+    "infernal_dragon" to NightTheme(Color(0xFF09090B), Color(0xC9161115), Color(0xB923171B), Color(0xFFE05B4F), Color(0xFFBDA8A5), Color(0x995D292A), R.drawable.infernal_dragon_home, R.drawable.infernal_dragon_chat),
+    // Moonlit Wolf: midnight navy, frost silver and ice blue.
+    "moonlit_wolf" to NightTheme(Color(0xFF070D18), Color(0xC9101A2A), Color(0xB91A2940), Color(0xFFB8D8F5), Color(0xFFA6B8CC), Color(0x99506B88), R.drawable.moonlit_wolf_home, R.drawable.moonlit_wolf_chat),
+    // Enchanted Forest: deep forest, muted emerald and aged gold.
+    "enchanted_forest" to NightTheme(Color(0xFF07110E), Color(0xC910211B), Color(0xB91A3027), Color(0xFF8EC6A1), Color(0xFFA8BBAE), Color(0x99436B55), R.drawable.enchanted_forest_home, R.drawable.enchanted_forest_chat)
 )
 
 internal fun nighthexContentWidthLimitDp(availableWidthDp: Int): Int =
@@ -114,6 +124,9 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
     "hacker" -> if (fa) "سیمرغ" else "Simorgh"
     "tactical" -> if (fa) "تخت جمشید" else "Persepolis"
     "royal" -> if (fa) "سلطنتی فارسی" else "Persian Royal"
+    "infernal_dragon" -> "Infernal Dragon"
+    "moonlit_wolf" -> "Moonlit Wolf"
+    "enchanted_forest" -> "Enchanted Forest"
     else -> if (fa) "شب و ماه" else "Moonlit Persian Night"
 }
 
@@ -122,6 +135,9 @@ private fun themeMark(id: String): String = when (id) {
     "hacker" -> "✦"
     "tactical" -> "♜"
     "royal" -> "♛"
+    "infernal_dragon" -> "♜"
+    "moonlit_wolf" -> "狼"
+    "enchanted_forest" -> "❖"
     else -> "☾"
 }
 
@@ -130,6 +146,9 @@ private fun themeDescription(id: String, fa: Boolean): String = when (id) {
     "hacker" -> if (fa) "سیمرغ، زمرد و فیروزه‌ای" else "Simorgh, emerald and turquoise"
     "tactical" -> if (fa) "شکوه سنگی تخت جمشید و برنز" else "Persepolis stone and aged bronze"
     "royal" -> if (fa) "نقوش پارسی باستان و طلای سلطنتی" else "Ancient Persian motifs and imperial gold"
+    "infernal_dragon" -> if (fa) "اژدهای آتشین، سنگ ابسیدین و سرخی اخگر" else "Obsidian fortress, ember red and dark gold"
+    "moonlit_wolf" -> if (fa) "گرگ نقره‌ای زیر نور ماه و یخبندان" else "Silver wolf, midnight mountains and frost"
+    "enchanted_forest" -> if (fa) "جنگل اسرارآمیز، زمرد و نور کهربایی" else "Ancient forest, muted emerald and amber light"
     else -> ""
 }
 
@@ -353,6 +372,13 @@ fun NighthexApp(
                 secondary = palette.card,
                 onBackground = Color.White,
                 onSurface = Color.White
+            ),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(16.dp),
+                medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(28.dp)
             )
         ) {
             PullToRefreshBox(
@@ -451,7 +477,8 @@ fun NighthexApp(
                                     )
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                         ) {
                             Text(if (fa) "دریافت به‌روزرسانی" else "Get update")
                         }
@@ -596,11 +623,11 @@ private fun MessagingShell(
     }
 
     Scaffold(
-        containerColor = if (selectedTheme == "royal") Color.Transparent else palette.background,
+        containerColor = if (palette.homeWallpaper != null) Color.Transparent else palette.background,
         bottomBar = {
             if (openedEntry == null && !showSavedMessages) {
                 NavigationBar(
-                    containerColor = if (selectedTheme == "royal") Color(0xE6100B07) else palette.surface,
+                    containerColor = if (palette.homeWallpaper != null) palette.surface.copy(alpha = 0.82f) else palette.surface,
                     contentColor = palette.accent
                 ) {
                     val items = if (fa) listOf(
@@ -632,16 +659,26 @@ private fun MessagingShell(
         }
     ) { padding ->
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(padding).background(if (selectedTheme == "royal" && selectedTab != 2) Color.Transparent else palette.background),
+            modifier = Modifier.fillMaxSize().padding(padding).background(if (palette.homeWallpaper != null && selectedTab != 2) Color.Transparent else palette.background),
             contentAlignment = Alignment.TopCenter
         ) {
-            if (selectedTheme == "royal" && selectedTab != 2) RoyalThemeBackdrop(Modifier.fillMaxSize())
+            if (palette.homeWallpaper != null && selectedTab != 2) {
+                Image(
+                    painter = painterResource(palette.homeWallpaper),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.84f }
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)))
+            } else if (selectedTheme == "royal" && selectedTab != 2) {
+                RoyalThemeBackdrop(Modifier.fillMaxSize())
+            }
             val contentWidthLimit = nighthexContentWidthLimitDp(maxWidth.value.toInt()).dp
             Column(
                 modifier = Modifier.fillMaxHeight()
                     .widthIn(max = contentWidthLimit)
                     .fillMaxWidth()
-                    .background(if (selectedTheme == "royal" && selectedTab != 2) Color.Transparent else palette.background)
+                    .background(if (palette.homeWallpaper != null && selectedTab != 2) Color.Transparent else palette.background)
             ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
@@ -670,7 +707,7 @@ private fun MessagingShell(
                     letterSpacing = 2.sp
                 )
             }
-            HorizontalDivider(color = if (selectedTheme == "royal" && selectedTab != 2) Color(0x668D642C) else palette.border)
+            HorizontalDivider(color = palette.border.copy(alpha = 0.72f))
             key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
@@ -855,7 +892,8 @@ private fun AppLockScreen(
                 else error = if (fa) "رمز اشتباه است." else "Incorrect password."
             },
             enabled = password.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) { Text(if (fa) "بازکردن قفل" else "Unlock") }
     }
 }
@@ -1168,7 +1206,8 @@ private fun InboxScreen(
                     groupDialogOpen = true
                 },
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
             ) {
                 Text(if (fa) "＋ گروه جدید" else "＋ New group", fontSize = 12.sp)
             }
@@ -1408,8 +1447,8 @@ private fun InboxRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-            .background(palette.surface.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
-            .border(0.8.dp, palette.border.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+            .background(palette.surface.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+            .border(0.8.dp, palette.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1727,7 +1766,8 @@ private fun SavedMessagesScreen(
                         }
                     },
                     enabled = draft.isNotBlank() && !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (fa) "ذخیره" else "Save") }
             }
         }
@@ -2166,7 +2206,17 @@ private fun ConversationScreen(
             result.value?.let { messageReactions = it }
         } else messageReactions = emptyMap()
     }
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
+    Box(Modifier.fillMaxSize()) {
+        palette.chatWallpaper?.let { wallpaper ->
+            Image(
+                painter = painterResource(wallpaper),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.84f }
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)))
+        }
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
         if (groupManageAllowed) {
             TextButton(
@@ -2312,11 +2362,11 @@ private fun ConversationScreen(
                 Column(
                     Modifier.fillMaxWidth(0.82f)
                         .background(
-                            if (isOwnMessage) palette.accent.copy(alpha = 0.24f)
-                            else palette.surface.copy(alpha = 0.82f),
-                            RoundedCornerShape(11.dp)
+                            if (isOwnMessage) palette.accent.copy(alpha = 0.28f)
+                            else palette.surface.copy(alpha = 0.74f),
+                            RoundedCornerShape(16.dp)
                         )
-                        .border(0.8.dp, palette.border.copy(alpha = 0.9f), RoundedCornerShape(11.dp))
+                        .border(0.8.dp, palette.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
                         .clickable {
                             selectedMessage = message
                             selectedMessageAction = "menu"
@@ -2696,7 +2746,8 @@ private fun ConversationScreen(
                         attachmentBusy = false
                     }
                 }
-            }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
+            }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)) {
                 Text(if (attachmentBusy) "…" else if (fa) "ارسال" else "Send")
             }
         }
@@ -3208,6 +3259,7 @@ private fun ConversationScreen(
             containerColor = palette.surface
         )
     }
+    }
 }
 
 @Composable
@@ -3267,7 +3319,8 @@ private fun ContactsScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) {
             Text(if (loading) "…" else if (fa) "شروع گفت‌وگوی خصوصی" else "Start private chat")
         }
@@ -3314,7 +3367,8 @@ private fun ContactsScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) { Text(if (groupLoading) "…" else if (fa) "ساخت گروه" else "Create group") }
         Text(
             if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NIGHTHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
@@ -3889,7 +3943,8 @@ private fun SettingsScreen(
                     enabled = !profileLoading && !profileSaving &&
                         profileDisplayName.isNotBlank() && profileUsername.length in 3..24,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (profileLoading || profileSaving) "…" else if (fa) "ذخیره پروفایل" else "Save profile") }
                 if (profileStatus.isNotBlank()) {
                     Text(profileStatus, color = palette.muted, fontSize = 10.sp)
@@ -4096,7 +4151,8 @@ private fun SettingsScreen(
                             Spacer(Modifier.height(7.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Button(enabled = !moderationLoading, modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                                     onClick = { scope.launch {
                                         moderationLoading = true
                                         val result = withContext(Dispatchers.IO) {
@@ -4507,7 +4563,8 @@ private fun SettingsScreen(
                     },
                     enabled = !channelSaving && channelName.trim().length in 2..48,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (channelSaving) "…" else if (fa) "ساخت کانال" else "Create channel") }
 
                 if (createdChannelId.isNotBlank()) {
@@ -4544,7 +4601,8 @@ private fun SettingsScreen(
                         },
                         enabled = !inviteSaving && inviteAddress.length in 3..24,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                     ) { Text(if (inviteSaving) "…" else if (fa) "دعوت عضو" else "Invite member") }
                 }
                 if (draftStatus.isNotBlank()) {
@@ -4804,14 +4862,15 @@ private fun SettingsScreen(
             "◐", palette
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
-            listOf("default", "hacker", "tactical", "royal").forEach { id ->
+            listOf("default", "hacker", "tactical", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
                 val theme = NightThemes.getValue(id)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
                         .background(
-                            if (selectedTheme == id) theme.card else theme.surface,
-                            RoundedCornerShape(14.dp)
+                            if (selectedTheme == id) theme.card.copy(alpha = 0.88f) else theme.surface.copy(alpha = 0.76f),
+                            RoundedCornerShape(16.dp)
                         )
+                        .border(0.8.dp, theme.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
                         .clickable { onThemeChange(id) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4942,7 +5001,8 @@ private fun SettingsScreen(
                 Button(
                     onClick = { cloudFilePicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                     enabled = !cloudLoading
                 ) { Text(if (fa) "بارگذاری فایل" else "Upload file") }
                 OutlinedButton(
