@@ -1906,6 +1906,7 @@ private fun ConversationScreen(
     var channelManageDialog by remember { mutableStateOf(false) }
     var channelManageLoading by remember { mutableStateOf(false) }
     var channelManageStatus by remember { mutableStateOf("") }
+    var channelDeleteConfirm by remember { mutableStateOf(false) }
     var channelInviteCandidates by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
     var channelSelectedInviteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var channelOwnerMembers by remember { mutableStateOf<List<AdminChannelMember>>(emptyList()) }
@@ -3256,8 +3257,23 @@ private fun ConversationScreen(
                                 Text(member.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
                                 if (member.isSuspended) Text(if (fa) "تعلیق فعال" else "Suspended", color = Color(0xFFFF9999), fontSize = 9.sp)
                             }
-                            TextButton(enabled = !channelManageLoading && !member.isSuspended, onClick = { channelSuspendTarget = member }) {
-                                Text(if (fa) "تعلیق" else "Suspend", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                            TextButton(enabled = !channelManageLoading, onClick = {
+                                scope.launch {
+                                    channelManageLoading = true
+                                    if (member.isSuspended) {
+                                        val restored = withContext(Dispatchers.IO) {
+                                            MessagingRepository.ownerUnsuspendChannelMember(accessToken, entry.id, member.userId)
+                                        }
+                                        channelManageStatus = restored.error.orEmpty().ifBlank { if (fa) "تعلیق لغو شد." else "Suspension lifted." }
+                                    } else channelSuspendTarget = member
+                                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                                    }.value.orEmpty()
+                                    channelManageLoading = false
+                                }
+                            }) {
+                                Text(if (member.isSuspended) { if (fa) "لغو تعلیق" else "Unsuspend" } else { if (fa) "تعلیق" else "Suspend" },
+                                    color = Color(0xFFFFA0A0), fontSize = 10.sp)
                             }
                             TextButton(enabled = !channelManageLoading, onClick = {
                                 scope.launch {
@@ -3274,11 +3290,34 @@ private fun ConversationScreen(
                             }) { Text(if (fa) "اخراج" else "Remove", color = Color(0xFFFF7777), fontSize = 10.sp) }
                         }
                     }
+                    OutlinedButton(onClick = { channelDeleteConfirm = true }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7777))) {
+                        Text(if (fa) "حذف کانال" else "Delete channel")
+                    }
                     if (channelManageStatus.isNotBlank()) Text(channelManageStatus, color = palette.muted, fontSize = 10.sp)
                     if (channelManageLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent)
                 }
             },
             confirmButton = { TextButton(onClick = { channelManageDialog = false }, enabled = !channelManageLoading) { Text(if (fa) "بستن" else "Close") } },
+            containerColor = palette.surface
+        )
+    }
+    if (channelDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { channelDeleteConfirm = false },
+            title = { Text(if (fa) "حذف کانال؟" else "Delete channel?") },
+            text = { Text(if (fa) "پیام‌ها و عضویت‌های این کانال نیز حذف می‌شوند و این کار قابل بازگشت نیست." else "This permanently deletes this channel, its messages and memberships.") },
+            confirmButton = { TextButton(onClick = {
+                scope.launch {
+                    channelManageLoading = true
+                    val result = withContext(Dispatchers.IO) { MessagingRepository.deleteOwnedChannel(accessToken, entry.id) }
+                    channelManageStatus = result.error.orEmpty().ifBlank { if (fa) "کانال حذف شد." else "Channel deleted." }
+                    channelManageLoading = false
+                    channelDeleteConfirm = false
+                    if (result.isSuccess) onBack()
+                }
+            }, enabled = !channelManageLoading) { Text(if (fa) "حذف نهایی" else "Delete", color = Color(0xFFFF7777)) } },
+            dismissButton = { TextButton(onClick = { channelDeleteConfirm = false }) { Text(if (fa) "انصراف" else "Cancel") } },
             containerColor = palette.surface
         )
     }
