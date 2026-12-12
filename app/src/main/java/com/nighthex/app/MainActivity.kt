@@ -256,7 +256,10 @@ class MainActivity : FragmentActivity() {
                 mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
             var selectedTheme by remember {
-                mutableStateOf(prefs.getString("theme", "default") ?: "default")
+                mutableStateOf(
+                    (prefs.getString("theme", "default") ?: "default")
+                        .let { if (it == "hacker" || it == "tactical") "default" else it }
+                )
             }
             val language = if (authState.authenticated) authState.accountLanguage else preferredLanguage
             NighthexApp(
@@ -993,14 +996,22 @@ private fun MemberDirectoryScreen(
     var search by remember { mutableStateOf("") }
 
     LaunchedEffect(accessToken, retry) {
-        loading = true
-        error = ""
-        val result = withContext(Dispatchers.IO) {
-            MessagingRepository.loadChannelMembers(accessToken)
+        var firstLoad = true
+        while (true) {
+            if (firstLoad && members.isEmpty()) loading = true
+            val result = withContext(Dispatchers.IO) {
+                MessagingRepository.loadChannelMembers(accessToken)
+            }
+            result.value?.let { freshMembers ->
+                if (freshMembers != members) members = freshMembers
+                error = ""
+            } ?: run {
+                if (members.isEmpty()) error = result.error.orEmpty()
+            }
+            loading = false
+            firstLoad = false
+            delay(60_000L)
         }
-        members = result.value.orEmpty()
-        error = result.error.orEmpty()
-        loading = false
     }
 
     val filtered = members.filter {
@@ -1125,7 +1136,7 @@ private fun InboxScreen(
     onOpenSaved: () -> Unit,
     onOpenChannel: () -> Unit
 ) {
-    val remoteItems = remember { mutableStateListOf<InboxItem>() }
+    var remoteItems by remember { mutableStateOf<List<InboxItem>>(emptyList()) }
     var unreadCount by remember { mutableIntStateOf(0) }
     var inboxError by remember { mutableStateOf("") }
     var inboxLoading by remember { mutableStateOf(true) }
@@ -1140,26 +1151,41 @@ private fun InboxScreen(
     var groupCreating by remember { mutableStateOf(false) }
     var groupCreateError by remember { mutableStateOf("") }
     val inboxScope = rememberCoroutineScope()
-    LaunchedEffect(accessToken) {
-        membersLoading = true
-        val directory = withContext(Dispatchers.IO) {
-            MessagingRepository.loadChannelMembers(accessToken)
+    LaunchedEffect(accessToken, currentUserId) {
+        var firstLoad = true
+        while (true) {
+            if (firstLoad && members.isEmpty()) membersLoading = true
+            val directory = withContext(Dispatchers.IO) {
+                MessagingRepository.loadChannelMembers(accessToken)
+            }
+            directory.value?.let { rows ->
+                val freshMembers = rows.filterNot { it.userId == currentUserId }
+                if (freshMembers != members) members = freshMembers
+                memberChatError = ""
+            } ?: run {
+                if (members.isEmpty()) memberChatError = directory.error.orEmpty()
+            }
+            membersLoading = false
+            firstLoad = false
+            delay(60_000L)
         }
-        members = directory.value.orEmpty().filterNot { it.userId == currentUserId }
-        if (directory.error != null) memberChatError = directory.error
-        membersLoading = false
     }
     LaunchedEffect(accessToken, inboxRetry) {
         if (accessToken.isNotBlank()) {
             inboxLoading = remoteItems.isEmpty()
             while (true) {
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
-                result.value?.let { rows -> remoteItems.clear(); remoteItems.addAll(rows) }
+                result.value?.let { rows ->
+                    if (rows != remoteItems) remoteItems = rows
+                }
                 val unread = withContext(Dispatchers.IO) { MessagingRepository.loadNighthexUnreadCount(accessToken) }
-                unread.value?.let { unreadCount = it }
-                inboxError = result.error.orEmpty()
+                unread.value?.let { freshCount ->
+                    if (freshCount != unreadCount) unreadCount = freshCount
+                }
+                if (result.error != null && remoteItems.isEmpty()) inboxError = result.error
+                else if (result.value != null) inboxError = ""
                 inboxLoading = false
-                delay(20000)
+                delay(60_000L)
             }
         } else {
             inboxLoading = false
@@ -2156,7 +2182,7 @@ private fun ConversationScreen(
                         }
                     }
                     // Recovery refresh every 30 seconds; normal message updates arrive over Realtime.
-                    delay(30_000)
+                    delay(60_000L)
                     val refreshed = loadLatest()
                     refreshed.value?.let { rows.clear(); rows.addAll(it) }
                     if (refreshed.error != null) status = refreshed.error
@@ -3524,18 +3550,20 @@ private fun SettingsScreen(
     LaunchedEffect(managementExpanded, accessToken) {
         if (managementExpanded) {
             suspend fun refreshModerationData() {
-                adminMembersLoading = true
-                reportsLoading = true
+                if (adminMembers.isEmpty()) adminMembersLoading = true
+                if (messageReports.isEmpty()) reportsLoading = true
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
-                adminMembers = result.value.orEmpty()
+                result.value?.let { fresh -> if (fresh != adminMembers) adminMembers = fresh }
                 val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
-                messageReports = reports.value.orEmpty()
+                reports.value?.let { fresh -> if (fresh != messageReports) messageReports = fresh }
                 val mainId = withContext(Dispatchers.IO) { MessagingRepository.mainChannelId(accessToken) }.value
                 if (mainId != null) {
                     val suspensions = withContext(Dispatchers.IO) {
                         MessagingRepository.loadChannelSuspensions(accessToken, mainId)
                     }
-                    activeChannelSuspensions = suspensions.value.orEmpty()
+                    suspensions.value?.let { fresh ->
+                        if (fresh != activeChannelSuspensions) activeChannelSuspensions = fresh
+                    }
                 }
                 moderationStatus = result.error ?: reports.error.orEmpty()
                 adminMembersLoading = false
@@ -3543,7 +3571,7 @@ private fun SettingsScreen(
             }
             refreshModerationData()
             while (true) {
-                delay(30_000L)
+                delay(60_000L)
                 refreshModerationData()
             }
         }
@@ -4865,7 +4893,7 @@ private fun SettingsScreen(
             "◐", palette
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
-            listOf("hacker", "tactical", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
+            listOf("default", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
                 val theme = NightThemes.getValue(id)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
