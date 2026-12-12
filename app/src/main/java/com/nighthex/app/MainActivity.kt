@@ -710,7 +710,6 @@ private fun MessagingShell(
                 }
                 HorizontalDivider(color = palette.border.copy(alpha = 0.72f))
             }
-            key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
@@ -779,7 +778,6 @@ private fun MessagingShell(
                     isAdmin = isAdmin,
                     deviceId = deviceId
                 )
-            }
             }
             }
             if (!showSavedMessages && openedEntry == null) {
