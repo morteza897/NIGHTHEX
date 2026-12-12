@@ -3795,8 +3795,9 @@ private fun SettingsScreen(
             accountActivityError = activity.error.orEmpty()
         }
     }
-    LaunchedEffect(accessToken, userId) {
-        profileLoading = true
+    LaunchedEffect(userId) {
+        // Load the profile once per account. Access-token rotation must not
+        // reset the editable fields while the user is viewing or editing them.
         val profile = withContext(Dispatchers.IO) {
             UserProfileRepository.getProfile(userId, accessToken)
         }
