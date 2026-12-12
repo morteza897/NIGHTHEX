@@ -2045,11 +2045,29 @@ private fun ConversationScreen(
                             val connection = java.net.URL(url).openConnection()
                             connection.connectTimeout = 20000
                             connection.readTimeout = 30000
+                            val http = connection as? java.net.HttpURLConnection
+                            if (http != null && http.responseCode !in 200..299) {
+                                error("Media download failed (${http.responseCode}).")
+                            }
+                            val totalBytes = connection.contentLengthLong
                             connection.getInputStream().use { input ->
                                 resolver.openOutputStream(destination, "w")?.use { output ->
-                                    input.copyTo(output)
+                                    val buffer = ByteArray(128 * 1024)
+                                    var copied = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        copied += count
+                                        if (totalBytes > 0L) {
+                                            val progress = (copied.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                            scope.launch { transferProgress = progress }
+                                        }
+                                    }
+                                    output.flush()
                                 } ?: error("Could not open gallery output.")
                             }
+                            http?.disconnect()
                             val publish = ContentValues().apply {
                                 put(MediaStore.MediaColumns.IS_PENDING, 0)
                             }
@@ -2069,11 +2087,31 @@ private fun ConversationScreen(
                         val destination = java.io.File(folder, safeName)
                         legacyFile = destination
                         val connection = java.net.URL(url).openConnection()
-                        connection.connectTimeout = 20000
-                        connection.readTimeout = 30000
-                        connection.getInputStream().use { input ->
-                            java.io.FileOutputStream(destination).use { output -> input.copyTo(output) }
+                        connection.connectTimeout = 30000
+                        connection.readTimeout = 120000
+                        val http = connection as? java.net.HttpURLConnection
+                        if (http != null && http.responseCode !in 200..299) {
+                            error("Media download failed (${http.responseCode}).")
                         }
+                        val totalBytes = connection.contentLengthLong
+                        connection.getInputStream().use { input ->
+                            java.io.FileOutputStream(destination).use { output ->
+                                val buffer = ByteArray(128 * 1024)
+                                var copied = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    copied += count
+                                    if (totalBytes > 0L) {
+                                        val progress = (copied.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                        scope.launch { transferProgress = progress }
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+                        http?.disconnect()
                         MediaScannerConnection.scanFile(context, arrayOf(destination.absolutePath), arrayOf(mime), null)
                     }
                 }
@@ -2607,17 +2645,79 @@ private fun ConversationScreen(
                     if (!attachmentPath.isNullOrBlank()) {
                         val mime = message.attachmentMime.orEmpty()
                         if (mime.startsWith("image/")) {
+                            var imageLoadState by remember(message.id, attachmentPath, accessToken) {
+                                mutableIntStateOf(0)
+                            }
+                            var signedImageUrl by remember(message.id, attachmentPath, accessToken) {
+                                mutableStateOf<String?>(null)
+                            }
+                            val imageSource = signedImageUrl
+                                ?: MessagingRepository.authenticatedAttachmentUrl(attachmentPath)
                             val imageRequest = ImageRequest.Builder(context)
-                                .data(MessagingRepository.authenticatedAttachmentUrl(attachmentPath))
-                                .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-                                .addHeader("Authorization", "Bearer $accessToken")
-                                .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
-                                .crossfade(true).build()
-                            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                AsyncImage(model = imageRequest, 
+                                .data(imageSource)
+                                .apply {
+                                    if (signedImageUrl == null) {
+                                        addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                        addHeader("Authorization", "Bearer $accessToken")
+                                    }
+                                }
+                                .diskCachePolicy(CachePolicy.DISABLED)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .crossfade(true)
+                                .build()
+                            Box(
+                                Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    .heightIn(min = 72.dp, max = 300.dp)
+                            ) {
+                                AsyncImage(
+                                    model = imageRequest,
                                     contentDescription = message.attachmentName,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onSuccess = { imageLoadState = 2 },
+                                    onError = {
+                                        if (imageLoadState == 0) {
+                                            imageLoadState = 1
+                                            scope.launch {
+                                                val signed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.createChatAttachmentSignedUrl(
+                                                        accessToken, attachmentPath
+                                                    )
+                                                }
+                                                if (signed.value != null) {
+                                                    signedImageUrl = signed.value
+                                                } else {
+                                                    imageLoadState = 3
+                                                }
+                                            }
+                                        } else {
+                                            imageLoadState = 3
+                                        }
+                                    }
+                                )
+                                if (imageLoadState == 1 || imageLoadState == 0) {
+                                    LinearProgressIndicator(
+                                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                    )
+                                } else if (imageLoadState == 3) {
+                                    Column(
+                                        Modifier.align(Alignment.Center)
+                                            .background(palette.card, RoundedCornerShape(10.dp))
+                                            .padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            if (fa) "نمایش عکس ناموفق بود" else "Image could not be loaded",
+                                            color = palette.muted, fontSize = 11.sp
+                                        )
+                                        TextButton(onClick = {
+                                            imageLoadState = 0
+                                            signedImageUrl = null
+                                        }) {
+                                            Text(if (fa) "تلاش دوباره" else "Retry", color = palette.accent)
+                                        }
+                                    }
+                                }
                                 if (transferActive && transferMessageId == message.id && transferKind in setOf("download", "gallery")) {
                                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC050912)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                                         LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
