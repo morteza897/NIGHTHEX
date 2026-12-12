@@ -1902,6 +1902,16 @@ private fun ConversationScreen(
     var groupManageStatus by remember { mutableStateOf("") }
     var groupMemberUsername by remember { mutableStateOf("") }
     var groupMembers by remember { mutableStateOf<List<ConversationMember>>(emptyList()) }
+    var channelManageAllowed by remember { mutableStateOf(false) }
+    var channelManageDialog by remember { mutableStateOf(false) }
+    var channelManageLoading by remember { mutableStateOf(false) }
+    var channelManageStatus by remember { mutableStateOf("") }
+    var channelInviteCandidates by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
+    var channelSelectedInviteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var channelOwnerMembers by remember { mutableStateOf<List<AdminChannelMember>>(emptyList()) }
+    var channelSuspendTarget by remember { mutableStateOf<AdminChannelMember?>(null) }
+    var channelSuspendHours by remember { mutableIntStateOf(24) }
+    var channelSuspendReason by remember { mutableStateOf("Channel moderation") }
     var transferProgress by remember { mutableFloatStateOf(0f) }
     var transferMessageId by remember { mutableStateOf<String?>(null) }
     var transferKind by remember { mutableStateOf("") }
@@ -2127,6 +2137,14 @@ private fun ConversationScreen(
     }
     LaunchedEffect(entry.id, accessToken, userId) {
         groupManageAllowed = false
+        channelManageAllowed = false
+        if (entry.type == "channel") {
+            val ownerMembers = withContext(Dispatchers.IO) {
+                MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+            }
+            channelManageAllowed = ownerMembers.isSuccess
+            channelOwnerMembers = ownerMembers.value.orEmpty()
+        }
         if (entry.type == "conversation") {
             val info = withContext(Dispatchers.IO) {
                 MessagingRepository.loadConversationInfo(accessToken, entry.id)
@@ -2261,6 +2279,27 @@ private fun ConversationScreen(
             ) {
                 Text(if (fa) "⚙ مدیریت اعضای گروه" else "⚙ Manage group members",
                     color = palette.accent, fontSize = 12.sp)
+            }
+        }
+        if (channelManageAllowed) {
+            TextButton(enabled = !channelManageLoading, onClick = {
+                scope.launch {
+                    channelManageLoading = true
+                    channelManageStatus = ""
+                    val candidates = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadChannelInviteCandidates(accessToken, entry.id)
+                    }
+                    channelInviteCandidates = candidates.value.orEmpty()
+                    channelManageStatus = candidates.error.orEmpty()
+                    val members = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                    }
+                    channelOwnerMembers = members.value.orEmpty()
+                    channelManageDialog = true
+                    channelManageLoading = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (fa) "⚙ مدیریت کانال" else "⚙ Manage channel", color = palette.accent, fontSize = 12.sp)
             }
         }
         if (entry.type == "main") {
@@ -3165,6 +3204,117 @@ private fun ConversationScreen(
                     }
                 }
             }
+        )
+    }
+    if (channelManageDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!channelManageLoading) channelManageDialog = false },
+            title = { Text(if (fa) "مدیریت کانال" else "Channel management", color = palette.accent) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(if (fa) "افزودن اعضا" else "Add members", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    channelInviteCandidates.forEach { person ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            channelSelectedInviteIds = if (person.userId in channelSelectedInviteIds) channelSelectedInviteIds - person.userId else channelSelectedInviteIds + person.userId
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = person.userId in channelSelectedInviteIds, onCheckedChange = { checked ->
+                                channelSelectedInviteIds = if (checked) channelSelectedInviteIds + person.userId else channelSelectedInviteIds - person.userId
+                            })
+                            Text(person.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                    Button(enabled = !channelManageLoading && channelSelectedInviteIds.isNotEmpty(), onClick = {
+                        scope.launch {
+                            channelManageLoading = true
+                            val chosen = channelInviteCandidates.filter { it.userId in channelSelectedInviteIds }
+                            var count = 0
+                            chosen.forEach { person ->
+                                val result = withContext(Dispatchers.IO) {
+                                    MessagingRepository.inviteToChannel(accessToken, entry.id, person.username)
+                                }
+                                if (result.isSuccess) count++
+                            }
+                            channelManageStatus = if (fa) count.toString() + " عضو اضافه شد." else count.toString() + " members added."
+                            channelSelectedInviteIds = emptySet()
+                            channelInviteCandidates = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadChannelInviteCandidates(accessToken, entry.id)
+                            }.value.orEmpty()
+                            channelOwnerMembers = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                            }.value.orEmpty()
+                            channelManageLoading = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (fa) "افزودن انتخاب‌شده‌ها" else "Add selected")
+                    }
+                    Divider(color = palette.border)
+                    Text(if (fa) "اعضای کانال" else "Channel members", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    channelOwnerMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                                if (member.isSuspended) Text(if (fa) "تعلیق فعال" else "Suspended", color = Color(0xFFFF9999), fontSize = 9.sp)
+                            }
+                            TextButton(enabled = !channelManageLoading && !member.isSuspended, onClick = { channelSuspendTarget = member }) {
+                                Text(if (fa) "تعلیق" else "Suspend", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                            }
+                            TextButton(enabled = !channelManageLoading, onClick = {
+                                scope.launch {
+                                    channelManageLoading = true
+                                    val removed = withContext(Dispatchers.IO) {
+                                        MessagingRepository.ownerRemoveChannelMember(accessToken, entry.id, member.userId)
+                                    }
+                                    channelManageStatus = removed.error.orEmpty().ifBlank { if (fa) "عضو اخراج شد." else "Member removed." }
+                                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                                    }.value.orEmpty()
+                                    channelManageLoading = false
+                                }
+                            }) { Text(if (fa) "اخراج" else "Remove", color = Color(0xFFFF7777), fontSize = 10.sp) }
+                        }
+                    }
+                    if (channelManageStatus.isNotBlank()) Text(channelManageStatus, color = palette.muted, fontSize = 10.sp)
+                    if (channelManageLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent)
+                }
+            },
+            confirmButton = { TextButton(onClick = { channelManageDialog = false }, enabled = !channelManageLoading) { Text(if (fa) "بستن" else "Close") } },
+            containerColor = palette.surface
+        )
+    }
+    if (channelSuspendTarget != null) {
+        AlertDialog(
+            onDismissRequest = { channelSuspendTarget = null },
+            title = { Text(if (fa) "تعلیق عضو" else "Suspend member") },
+            text = {
+                Column {
+                    Text(channelSuspendTarget?.displayName.orEmpty(), color = palette.muted)
+                    listOf(1, 6, 24, 72, 168).forEach { hours ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = channelSuspendHours == hours, onClick = { channelSuspendHours = hours })
+                            Text(when (hours) { 1 -> if (fa) "۱ ساعت" else "1 hour"; 6 -> if (fa) "۶ ساعت" else "6 hours"; 24 -> if (fa) "۲۴ ساعت" else "24 hours"; 72 -> if (fa) "۳ روز" else "3 days"; else -> if (fa) "۷ روز" else "7 days" }, color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(value = channelSuspendReason, onValueChange = { channelSuspendReason = it.take(500) }, label = { Text(if (fa) "دلیل" else "Reason") })
+                }
+            },
+            confirmButton = { TextButton(enabled = channelSuspendReason.trim().length >= 3, onClick = {
+                val target = channelSuspendTarget ?: return@TextButton
+                scope.launch {
+                    channelManageLoading = true
+                    val result = withContext(Dispatchers.IO) {
+                        MessagingRepository.ownerSuspendChannelMember(accessToken, entry.id, target.userId, channelSuspendHours, channelSuspendReason)
+                    }
+                    channelManageStatus = result.error.orEmpty().ifBlank { if (fa) "عضو تعلیق شد." else "Member suspended." }
+                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                    }.value.orEmpty()
+                    channelManageLoading = false
+                    channelSuspendTarget = null
+                }
+            }) { Text(if (fa) "تأیید" else "Confirm") } },
+            dismissButton = { TextButton(onClick = { channelSuspendTarget = null }) { Text(if (fa) "انصراف" else "Cancel") } },
+            containerColor = palette.surface
         )
     }
     if (groupManageDialog) {
