@@ -51,10 +51,17 @@ class AuthViewModel : ViewModel() {
                 }
                 val token = refreshed.accessToken ?: return@launch
                 if (!isCurrentSession(refreshToken)) return@launch
+                // Persist the rotated refresh token immediately. If a later network
+                // request fails, the next attempt must not reuse the one-time old token.
+                val rotatedRefreshToken = refreshed.refreshToken ?: refreshToken
+                _state.value = _state.value.copy(
+                    accessToken = token,
+                    refreshToken = rotatedRefreshToken
+                )
                 val access = withContext(Dispatchers.IO) {
                     MessagingRepository.loadAccountAccess(token)
                 }
-                if (!isCurrentSession(refreshToken)) return@launch
+                if (!isCurrentSession(rotatedRefreshToken)) return@launch
                 if (!access.isSuccess) return@launch
                 if (access.value?.isBlocked == true) {
                     _state.value = current.copy(accessToken = token,
