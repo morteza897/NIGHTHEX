@@ -1190,6 +1190,12 @@ object MessagingRepository {
         return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
     }
 
+    fun ownerUnsuspendChannelMember(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/owner_unsuspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
     fun ownerSuspendChannelMember(
         token: String, channelId: String, userId: String, hours: Int, reason: String
     ): RepositoryResult<String> {
