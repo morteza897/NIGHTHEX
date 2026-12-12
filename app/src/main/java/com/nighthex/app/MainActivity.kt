@@ -4109,7 +4109,12 @@ private fun SettingsScreen(
                         Box(contentAlignment = Alignment.Center) {
                             if (profileAvatarUrl.isNotBlank()) {
                                 AsyncImage(
-                                    model = profileAvatarUrl,
+                                    model = ImageRequest.Builder(context)
+                                        .data(profileAvatarUrl)
+                                        .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                        .addHeader("Authorization", "Bearer $accessToken")
+                                        .crossfade(true)
+                                        .build(),
                                     contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
