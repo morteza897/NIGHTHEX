@@ -1873,7 +1873,7 @@ private fun ConversationScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val rows = remember(entry.id) { mutableStateListOf<ChatMessage>() }
+    val rows = remember(entry.id, userId) { mutableStateListOf<ChatMessage>() }
     val messageListState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
@@ -1881,7 +1881,7 @@ private fun ConversationScreen(
     var selectedMessageAction by remember { mutableStateOf("menu") }
     var reportReason by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
-    var messageReactions by remember { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
+    var messageReactions by remember(entry.id, userId) { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -1889,7 +1889,7 @@ private fun ConversationScreen(
     var attachmentBusy by remember { mutableStateOf(false) }
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
-    var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
+    var senderProfiles by remember(entry.id, userId) { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
     val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
     val messageIdsKey = rows.map { it.id }.filter { it.isNotBlank() }.joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
@@ -2135,7 +2135,7 @@ private fun ConversationScreen(
     var pollQuestionDraft by remember { mutableStateOf("") }
     var pollOptionDrafts by remember { mutableStateOf(listOf("", "", "", "")) }
     var pollBusy by remember { mutableStateOf(false) }
-    var pollVotes by remember { mutableStateOf<Map<String, PollVoteSummary>>(emptyMap()) }
+    var pollVotes by remember(entry.id, userId) { mutableStateOf<Map<String, PollVoteSummary>>(emptyMap()) }
     var showCameraOptions by remember { mutableStateOf(false) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
