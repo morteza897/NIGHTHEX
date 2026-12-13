@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-experimental-apk:
@@ -77,3 +77,11 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nighthex-experimental-${{ github.run_number }}
+          name: NIGHTHEX Experimental Build ${{ github.run_number }}
+          prerelease: true
+          files: app/build/outputs/apk/release/app-release.apk
