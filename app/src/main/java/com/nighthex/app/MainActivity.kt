@@ -2193,7 +2193,7 @@ private fun ConversationScreen(
             } == true
         }
     }
-    LaunchedEffect(entry.id, accessToken, messagesRetry) {
+    LaunchedEffect(entry.id, accessToken, userId, messagesRetry) {
         if (accessToken.isNotBlank()) {
             messagesLoading = rows.isEmpty()
             val loadLatest: suspend () -> RepositoryResult<List<ChatMessage>> = {
