@@ -5530,14 +5530,14 @@ private fun SettingsScreen(
 
         SettingsRow(
             if (fa) "آیکون برنامه" else "App icon",
-            if (fa) (if (selectedAppIcon == "royal") "سلطنتی طلایی" else "شیر سلطنتی")
-            else (if (selectedAppIcon == "royal") "Royal gold crest" else "Royal lion crest"),
+            if (fa) (if (selectedAppIcon == "royal") "تاج بال‌دار" else "شیر سلطنتی")
+            else (if (selectedAppIcon == "royal") "Crowned Wings" else "Royal Lion"),
             "♛", palette
         ) { appIconExpanded = !appIconExpanded }
         if (appIconExpanded) {
             listOf(
-                Triple("royal", R.drawable.ic_launcher_royal, if (fa) "نشان سلطنتی" else "Royal crest"),
-                Triple("lion", R.drawable.ic_launcher_lion, if (fa) "شیر و تاج" else "Lion and crown")
+                Triple("royal", R.drawable.ic_launcher_royal, if (fa) "تاج بال‌دار" else "Crowned Wings"),
+                Triple("lion", R.drawable.ic_launcher_lion, if (fa) "شیر سلطنتی" else "Royal Lion")
             ).forEach { (id, iconRes, label) ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
