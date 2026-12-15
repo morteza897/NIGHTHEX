@@ -168,6 +168,32 @@ object UserProfileRepository {
     }
 
 
+    fun updateAvatarUrl(userId: String, accessToken: String, avatarUrl: String): Boolean {
+        if (userId.isBlank() || accessToken.isBlank() || avatarUrl.isBlank()) return false
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL("${SupabaseConfig.URL}/rest/v1/user_profiles?id=eq.$userId")
+                .openConnection() as HttpURLConnection
+            connection.requestMethod = "PATCH"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+            connection.setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Prefer", "return=minimal")
+            val body = JSONObject()
+                .put("avatar_url", avatarUrl)
+                .put("updated_at", java.time.Instant.now().toString())
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     fun adminKickMember(accessToken: String, username: String, reason: String): Boolean =
         callAdminRpc("admin_kick_nighthex_member",
             JSONObject().put("target_username", username.trim())

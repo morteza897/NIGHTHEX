@@ -31,7 +31,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.CachePolicy
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,6 +42,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -54,8 +60,12 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -87,7 +97,9 @@ private data class NightTheme(
     val card: Color,
     val accent: Color,
     val muted: Color,
-    val border: Color
+    val border: Color,
+    val homeWallpaper: Int? = null,
+    val chatWallpaper: Int? = null
 )
 
 private val NightThemes = mapOf(
@@ -97,8 +109,14 @@ private val NightThemes = mapOf(
     "hacker" to NightTheme(Color(0xFF03110F), Color(0xFF08201D), Color(0xFF10312B), Color(0xFF35D6B0), Color(0xFF91BFB3), Color(0xFF20564A)),
     // Tactical: Persepolis at night, midnight stone and aged bronze.
     "tactical" to NightTheme(Color(0xFF11131B), Color(0xFF1B202B), Color(0xFF282D39), Color(0xFFD0A36A), Color(0xFFB5B1A8), Color(0xFF51483D)),
-    // Royal: Persian imperial black and gold.
-    "royal" to NightTheme(Color(0xFF100C0A), Color(0xFF1D1712), Color(0xFF2B2118), Color(0xFFE0B85C), Color(0xFFC2B49A), Color(0xFF5A4325))
+    // Royal: Persian imperial black and gold, with dedicated home/chat art.
+    "royal" to NightTheme(Color(0xFF100C0A), Color(0xC61D1712), Color(0xB82B2118), Color(0xFFE0B85C), Color(0xFFC2B49A), Color(0x995A4325), R.drawable.persian_royal_home, R.drawable.persian_royal_chat),
+    // Infernal Dragon: obsidian, ember red and restrained molten gold.
+    "infernal_dragon" to NightTheme(Color(0xFF09090B), Color(0xC9161115), Color(0xB923171B), Color(0xFFE05B4F), Color(0xFFBDA8A5), Color(0x995D292A), R.drawable.infernal_dragon_home, R.drawable.infernal_dragon_chat),
+    // Moonlit Wolf: midnight navy, frost silver and ice blue.
+    "moonlit_wolf" to NightTheme(Color(0xFF070D18), Color(0xC9101A2A), Color(0xB91A2940), Color(0xFFB8D8F5), Color(0xFFA6B8CC), Color(0x99506B88), R.drawable.moonlit_wolf_home, R.drawable.moonlit_wolf_chat),
+    // Enchanted Forest: deep forest, muted emerald and aged gold.
+    "enchanted_forest" to NightTheme(Color(0xFF07110E), Color(0xC910211B), Color(0xB91A3027), Color(0xFF8EC6A1), Color(0xFFA8BBAE), Color(0x99436B55), R.drawable.enchanted_forest_home, R.drawable.enchanted_forest_chat)
 )
 
 internal fun nighthexContentWidthLimitDp(availableWidthDp: Int): Int =
@@ -108,7 +126,10 @@ private fun themeLabel(id: String, fa: Boolean): String = when (id) {
     "default" -> if (fa) "شب و ماه" else "Moonlit Persian Night"
     "hacker" -> if (fa) "سیمرغ" else "Simorgh"
     "tactical" -> if (fa) "تخت جمشید" else "Persepolis"
-    "royal" -> if (fa) "سلطنتی فارسی" else "Persian Royal"
+    "royal" -> "Persian Royal"
+    "infernal_dragon" -> "Infernal Dragon"
+    "moonlit_wolf" -> "Moonlit Wolf"
+    "enchanted_forest" -> "Enchanted Forest"
     else -> if (fa) "شب و ماه" else "Moonlit Persian Night"
 }
 
@@ -117,6 +138,9 @@ private fun themeMark(id: String): String = when (id) {
     "hacker" -> "✦"
     "tactical" -> "♜"
     "royal" -> "♛"
+    "infernal_dragon" -> "♜"
+    "moonlit_wolf" -> "狼"
+    "enchanted_forest" -> "❖"
     else -> "☾"
 }
 
@@ -125,6 +149,9 @@ private fun themeDescription(id: String, fa: Boolean): String = when (id) {
     "hacker" -> if (fa) "سیمرغ، زمرد و فیروزه‌ای" else "Simorgh, emerald and turquoise"
     "tactical" -> if (fa) "شکوه سنگی تخت جمشید و برنز" else "Persepolis stone and aged bronze"
     "royal" -> if (fa) "نقوش پارسی باستان و طلای سلطنتی" else "Ancient Persian motifs and imperial gold"
+    "infernal_dragon" -> if (fa) "اژدهای آتشین، سنگ ابسیدین و سرخی اخگر" else "Obsidian fortress, ember red and dark gold"
+    "moonlit_wolf" -> if (fa) "گرگ نقره‌ای زیر نور ماه و یخبندان" else "Silver wolf, midnight mountains and frost"
+    "enchanted_forest" -> if (fa) "جنگل اسرارآمیز، زمرد و نور کهربایی" else "Ancient forest, muted emerald and amber light"
     else -> ""
 }
 
@@ -232,7 +259,10 @@ class MainActivity : FragmentActivity() {
                 mutableStateOf(prefs.getString("language", "fa") ?: "fa")
             }
             var selectedTheme by remember {
-                mutableStateOf(prefs.getString("theme", "default") ?: "default")
+                mutableStateOf(
+                    (prefs.getString("theme", "default") ?: "default")
+                        .let { if (it == "hacker" || it == "tactical") "default" else it }
+                )
             }
             val language = if (authState.authenticated) authState.accountLanguage else preferredLanguage
             NighthexApp(
@@ -348,6 +378,13 @@ fun NighthexApp(
                 secondary = palette.card,
                 onBackground = Color.White,
                 onSurface = Color.White
+            ),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(16.dp),
+                medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(28.dp)
             )
         ) {
             PullToRefreshBox(
@@ -446,7 +483,8 @@ fun NighthexApp(
                                     )
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                         ) {
                             Text(if (fa) "دریافت به‌روزرسانی" else "Get update")
                         }
@@ -468,6 +506,43 @@ private data class InboxEntry(
     val updatedAt: Long,
     val type: String = "conversation"
 )
+
+@Composable
+private fun RoyalThemeBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF080604), Color(0xFF241509), Color(0xFF120B06)), startY = 0f, endY = h))
+        drawRect(brush = Brush.radialGradient(listOf(Color(0x66D28B2C), Color(0x00D28B2C)), center = Offset(w * 0.78f, h * 0.46f), radius = w * 0.72f))
+        val gold = Color(0x99D4A04A)
+        drawCircle(Color(0x557A5425), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 3f))
+        drawCircle(gold, radius = w * 0.29f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 1.5f))
+        drawCircle(Color(0x332D1A0B), radius = w * 0.245f, center = Offset(w * 0.5f, h * 0.19f))
+        drawCircle(Color(0x66C18B3D), radius = w * 0.105f, center = Offset(w * 0.5f, h * 0.19f), style = Stroke(width = 2f))
+        drawCircle(Color(0x77C18B3D), radius = w * 0.055f, center = Offset(w * 0.5f, h * 0.19f))
+        for (i in 0 until 16) {
+            val angle = Math.PI * 2.0 * i / 16.0
+            val cx = w * 0.5f; val cy = h * 0.19f
+            drawLine(Color(0x668F632D), Offset(cx + kotlin.math.cos(angle).toFloat() * w * 0.12f, cy + kotlin.math.sin(angle).toFloat() * w * 0.12f), Offset(cx + kotlin.math.cos(angle).toFloat() * w * 0.205f, cy + kotlin.math.sin(angle).toFloat() * w * 0.205f), 2.2f)
+        }
+        fun column(x: Float, top: Float, width: Float, height: Float) {
+            val rect = androidx.compose.ui.geometry.Size(width, height)
+            drawRect(Color(0x663B2818), Offset(x, top), rect)
+            drawRect(Color(0x887C582D), Offset(x, top), rect, style = Stroke(width = 2f))
+            drawRect(Color(0xAA8A632F), Offset(x - width * 0.12f, top), androidx.compose.ui.geometry.Size(width * 1.24f, height * 0.055f))
+            drawRect(Color(0xAA8A632F), Offset(x - width * 0.12f, top + height * 0.92f), androidx.compose.ui.geometry.Size(width * 1.24f, height * 0.08f))
+            for (j in 1..4) { val yy = top + height * j / 5f; drawLine(Color(0x557A5425), Offset(x + 2f, yy), Offset(x + width - 2f, yy), 1.2f) }
+        }
+        column(w * 0.035f, h * 0.38f, w * 0.12f, h * 0.43f)
+        column(w * 0.84f, h * 0.31f, w * 0.12f, h * 0.50f)
+        column(w * 0.22f, h * 0.60f, w * 0.08f, h * 0.22f)
+        column(w * 0.70f, h * 0.57f, w * 0.08f, h * 0.25f)
+        drawCircle(Color(0x44E39A35), radius = w * 0.19f, center = Offset(w * 0.78f, h * 0.55f))
+        for (i in 0..12) { val y = h * (0.78f + i * 0.016f); drawLine(Color(0x338B642F), Offset(w * 0.08f, y), Offset(w * 0.94f, y), 1f + i * 0.08f) }
+        drawRect(Color(0x887A5425), Offset(5f, 5f), androidx.compose.ui.geometry.Size(w - 10f, h - 10f), style = Stroke(width = 2f))
+        drawRect(Color(0x447A5425), Offset(13f, 13f), androidx.compose.ui.geometry.Size(w - 26f, h - 26f), style = Stroke(width = 1f))
+    }
+}
 
 @Composable
 private fun MessagingShell(
@@ -554,11 +629,11 @@ private fun MessagingShell(
     }
 
     Scaffold(
-        containerColor = palette.background,
+        containerColor = if (palette.homeWallpaper != null) Color.Transparent else palette.background,
         bottomBar = {
             if (openedEntry == null && !showSavedMessages) {
                 NavigationBar(
-                    containerColor = palette.surface,
+                    containerColor = if (palette.homeWallpaper != null) palette.surface.copy(alpha = 0.82f) else palette.surface,
                     contentColor = palette.accent
                 ) {
                     val items = if (fa) listOf(
@@ -590,45 +665,54 @@ private fun MessagingShell(
         }
     ) { padding ->
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(padding).background(palette.background),
+            modifier = Modifier.fillMaxSize().padding(padding).background(if (palette.homeWallpaper != null && selectedTab != 2) Color.Transparent else palette.background),
             contentAlignment = Alignment.TopCenter
         ) {
+            if (palette.homeWallpaper != null && selectedTab != 2) {
+                Image(
+                    painter = painterResource(palette.homeWallpaper),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.84f }
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)))
+            } else if (selectedTheme == "royal" && selectedTab != 2) {
+                RoyalThemeBackdrop(Modifier.fillMaxSize())
+            }
             val contentWidthLimit = nighthexContentWidthLimitDp(maxWidth.value.toInt()).dp
             Column(
                 modifier = Modifier.fillMaxHeight()
                     .widthIn(max = contentWidthLimit)
                     .fillMaxWidth()
-                    .background(palette.background)
+                    .background(if (palette.homeWallpaper != null && selectedTab != 2) Color.Transparent else palette.background)
             ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (openedEntry != null || showSavedMessages) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = if (fa) "بازگشت" else "Back",
-                        tint = palette.accent,
-                        modifier = Modifier.size(25.dp)
-                            .graphicsLayer { rotationY = if (fa) 180f else 0f }
-                            .clickable {
-                                openedEntry = null
-                                showSavedMessages = false
-                            }
-                            .padding(end = 2.dp)
+            if (openedEntry == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showSavedMessages) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = if (fa) "بازگشت" else "Back",
+                            tint = palette.accent,
+                            modifier = Modifier.size(25.dp)
+                                .graphicsLayer { rotationY = if (fa) 180f else 0f }
+                                .clickable { showSavedMessages = false }
+                                .padding(end = 2.dp)
+                        )
+                    }
+                    Text(
+                        "NIGHTX",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
                     )
                 }
-                Text(
-                    "NIGHTX",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp
-                )
+                HorizontalDivider(color = palette.border.copy(alpha = 0.72f))
             }
-            HorizontalDivider(color = palette.border)
-            key(refreshSignal) {
             when {
                 showSavedMessages -> SavedMessagesScreen(
                     fa = fa,
@@ -699,8 +783,7 @@ private fun MessagingShell(
                 )
             }
             }
-            }
-            if (!showSavedMessages) {
+            if (!showSavedMessages && openedEntry == null) {
                 NightlyCleanupBanner(
                     fa = fa,
                     palette = palette,
@@ -812,7 +895,8 @@ private fun AppLockScreen(
                 else error = if (fa) "رمز اشتباه است." else "Incorrect password."
             },
             enabled = password.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) { Text(if (fa) "بازکردن قفل" else "Unlock") }
     }
 }
@@ -913,14 +997,22 @@ private fun MemberDirectoryScreen(
     var search by remember { mutableStateOf("") }
 
     LaunchedEffect(accessToken, retry) {
-        loading = true
-        error = ""
-        val result = withContext(Dispatchers.IO) {
-            MessagingRepository.loadChannelMembers(accessToken)
+        var firstLoad = true
+        while (true) {
+            if (firstLoad && members.isEmpty()) loading = true
+            val result = withContext(Dispatchers.IO) {
+                MessagingRepository.loadChannelMembers(accessToken)
+            }
+            result.value?.let { freshMembers ->
+                if (freshMembers != members) members = freshMembers
+                error = ""
+            } ?: run {
+                if (members.isEmpty()) error = result.error.orEmpty()
+            }
+            loading = false
+            firstLoad = false
+            delay(60_000L)
         }
-        members = result.value.orEmpty()
-        error = result.error.orEmpty()
-        loading = false
     }
 
     val filtered = members.filter {
@@ -1045,7 +1137,7 @@ private fun InboxScreen(
     onOpenSaved: () -> Unit,
     onOpenChannel: () -> Unit
 ) {
-    val remoteItems = remember { mutableStateListOf<InboxItem>() }
+    var remoteItems by remember { mutableStateOf<List<InboxItem>>(emptyList()) }
     var unreadCount by remember { mutableIntStateOf(0) }
     var inboxError by remember { mutableStateOf("") }
     var inboxLoading by remember { mutableStateOf(true) }
@@ -1060,26 +1152,41 @@ private fun InboxScreen(
     var groupCreating by remember { mutableStateOf(false) }
     var groupCreateError by remember { mutableStateOf("") }
     val inboxScope = rememberCoroutineScope()
-    LaunchedEffect(accessToken) {
-        membersLoading = true
-        val directory = withContext(Dispatchers.IO) {
-            MessagingRepository.loadChannelMembers(accessToken)
+    LaunchedEffect(accessToken, currentUserId) {
+        var firstLoad = true
+        while (true) {
+            if (firstLoad && members.isEmpty()) membersLoading = true
+            val directory = withContext(Dispatchers.IO) {
+                MessagingRepository.loadChannelMembers(accessToken)
+            }
+            directory.value?.let { rows ->
+                val freshMembers = rows.filterNot { it.userId == currentUserId }
+                if (freshMembers != members) members = freshMembers
+                memberChatError = ""
+            } ?: run {
+                if (members.isEmpty()) memberChatError = directory.error.orEmpty()
+            }
+            membersLoading = false
+            firstLoad = false
+            delay(60_000L)
         }
-        members = directory.value.orEmpty().filterNot { it.userId == currentUserId }
-        if (directory.error != null) memberChatError = directory.error
-        membersLoading = false
     }
     LaunchedEffect(accessToken, inboxRetry) {
         if (accessToken.isNotBlank()) {
             inboxLoading = remoteItems.isEmpty()
             while (true) {
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadInbox(accessToken) }
-                result.value?.let { rows -> remoteItems.clear(); remoteItems.addAll(rows) }
+                result.value?.let { rows ->
+                    if (rows != remoteItems) remoteItems = rows
+                }
                 val unread = withContext(Dispatchers.IO) { MessagingRepository.loadNighthexUnreadCount(accessToken) }
-                unread.value?.let { unreadCount = it }
-                inboxError = result.error.orEmpty()
+                unread.value?.let { freshCount ->
+                    if (freshCount != unreadCount) unreadCount = freshCount
+                }
+                if (result.error != null && remoteItems.isEmpty()) inboxError = result.error
+                else if (result.value != null) inboxError = ""
                 inboxLoading = false
-                delay(20000)
+                delay(60_000L)
             }
         } else {
             inboxLoading = false
@@ -1125,7 +1232,8 @@ private fun InboxScreen(
                     groupDialogOpen = true
                 },
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
             ) {
                 Text(if (fa) "＋ گروه جدید" else "＋ New group", fontSize = 12.sp)
             }
@@ -1365,8 +1473,9 @@ private fun InboxRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-            .background(palette.surface, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(13.dp),
+            .background(palette.surface.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+            .border(0.8.dp, palette.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1683,7 +1792,8 @@ private fun SavedMessagesScreen(
                         }
                     },
                     enabled = draft.isNotBlank() && !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (fa) "ذخیره" else "Save") }
             }
         }
@@ -1766,7 +1876,7 @@ private fun ConversationScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val rows = remember(entry.id) { mutableStateListOf<ChatMessage>() }
+    val rows = remember(entry.id, userId) { mutableStateListOf<ChatMessage>() }
     val messageListState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
@@ -1774,7 +1884,7 @@ private fun ConversationScreen(
     var selectedMessageAction by remember { mutableStateOf("menu") }
     var reportReason by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
-    var messageReactions by remember { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
+    var messageReactions by remember(entry.id, userId) { mutableStateOf<Map<String, List<MessageReaction>>>(emptyMap()) }
     var editDraft by remember { mutableStateOf("") }
     var actionLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -1782,7 +1892,8 @@ private fun ConversationScreen(
     var attachmentBusy by remember { mutableStateOf(false) }
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
-    var senderProfiles by remember { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
+    var senderProfiles by remember(entry.id, userId) { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
+    var selectedProfileAvatar by remember { mutableStateOf<String?>(null) }
     val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
     val messageIdsKey = rows.map { it.id }.filter { it.isNotBlank() }.joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
@@ -1795,6 +1906,17 @@ private fun ConversationScreen(
     var groupManageStatus by remember { mutableStateOf("") }
     var groupMemberUsername by remember { mutableStateOf("") }
     var groupMembers by remember { mutableStateOf<List<ConversationMember>>(emptyList()) }
+    var channelManageAllowed by remember { mutableStateOf(false) }
+    var channelManageDialog by remember { mutableStateOf(false) }
+    var channelManageLoading by remember { mutableStateOf(false) }
+    var channelManageStatus by remember { mutableStateOf("") }
+    var channelDeleteConfirm by remember { mutableStateOf(false) }
+    var channelInviteCandidates by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
+    var channelSelectedInviteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var channelOwnerMembers by remember { mutableStateOf<List<AdminChannelMember>>(emptyList()) }
+    var channelSuspendTarget by remember { mutableStateOf<AdminChannelMember?>(null) }
+    var channelSuspendHours by remember { mutableIntStateOf(24) }
+    var channelSuspendReason by remember { mutableStateOf("Channel moderation") }
     var transferProgress by remember { mutableFloatStateOf(0f) }
     var transferMessageId by remember { mutableStateOf<String?>(null) }
     var transferKind by remember { mutableStateOf("") }
@@ -1925,13 +2047,31 @@ private fun ConversationScreen(
                         insertedUri = destination
                         try {
                             val connection = java.net.URL(url).openConnection()
-                            connection.connectTimeout = 20000
-                            connection.readTimeout = 30000
+                            connection.connectTimeout = 30000
+                            connection.readTimeout = 120000
+                            val http = connection as? java.net.HttpURLConnection
+                            if (http != null && http.responseCode !in 200..299) {
+                                error("Media download failed (${http.responseCode}).")
+                            }
+                            val totalBytes = connection.contentLengthLong
                             connection.getInputStream().use { input ->
                                 resolver.openOutputStream(destination, "w")?.use { output ->
-                                    input.copyTo(output)
+                                    val buffer = ByteArray(128 * 1024)
+                                    var copied = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        copied += count
+                                        if (totalBytes > 0L) {
+                                            val progress = (copied.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                            scope.launch { transferProgress = progress }
+                                        }
+                                    }
+                                    output.flush()
                                 } ?: error("Could not open gallery output.")
                             }
+                            http?.disconnect()
                             val publish = ContentValues().apply {
                                 put(MediaStore.MediaColumns.IS_PENDING, 0)
                             }
@@ -1951,11 +2091,31 @@ private fun ConversationScreen(
                         val destination = java.io.File(folder, safeName)
                         legacyFile = destination
                         val connection = java.net.URL(url).openConnection()
-                        connection.connectTimeout = 20000
-                        connection.readTimeout = 30000
-                        connection.getInputStream().use { input ->
-                            java.io.FileOutputStream(destination).use { output -> input.copyTo(output) }
+                        connection.connectTimeout = 30000
+                        connection.readTimeout = 120000
+                        val http = connection as? java.net.HttpURLConnection
+                        if (http != null && http.responseCode !in 200..299) {
+                            error("Media download failed (${http.responseCode}).")
                         }
+                        val totalBytes = connection.contentLengthLong
+                        connection.getInputStream().use { input ->
+                            java.io.FileOutputStream(destination).use { output ->
+                                val buffer = ByteArray(128 * 1024)
+                                var copied = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    copied += count
+                                    if (totalBytes > 0L) {
+                                        val progress = (copied.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                        scope.launch { transferProgress = progress }
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+                        http?.disconnect()
                         MediaScannerConnection.scanFile(context, arrayOf(destination.absolutePath), arrayOf(mime), null)
                     }
                 }
@@ -1979,7 +2139,7 @@ private fun ConversationScreen(
     var pollQuestionDraft by remember { mutableStateOf("") }
     var pollOptionDrafts by remember { mutableStateOf(listOf("", "", "", "")) }
     var pollBusy by remember { mutableStateOf(false) }
-    var pollVotes by remember { mutableStateOf<Map<String, PollVoteSummary>>(emptyMap()) }
+    var pollVotes by remember(entry.id, userId) { mutableStateOf<Map<String, PollVoteSummary>>(emptyMap()) }
     var showCameraOptions by remember { mutableStateOf(false) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -2020,6 +2180,14 @@ private fun ConversationScreen(
     }
     LaunchedEffect(entry.id, accessToken, userId) {
         groupManageAllowed = false
+        channelManageAllowed = false
+        if (entry.type == "channel") {
+            val ownerMembers = withContext(Dispatchers.IO) {
+                MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+            }
+            channelManageAllowed = ownerMembers.isSuccess
+            channelOwnerMembers = ownerMembers.value.orEmpty()
+        }
         if (entry.type == "conversation") {
             val info = withContext(Dispatchers.IO) {
                 MessagingRepository.loadConversationInfo(accessToken, entry.id)
@@ -2029,7 +2197,7 @@ private fun ConversationScreen(
             } == true
         }
     }
-    LaunchedEffect(entry.id, accessToken, messagesRetry) {
+    LaunchedEffect(entry.id, accessToken, userId, messagesRetry) {
         if (accessToken.isNotBlank()) {
             messagesLoading = rows.isEmpty()
             val loadLatest: suspend () -> RepositoryResult<List<ChatMessage>> = {
@@ -2073,7 +2241,7 @@ private fun ConversationScreen(
                         }
                     }
                     // Recovery refresh every 30 seconds; normal message updates arrive over Realtime.
-                    delay(30_000)
+                    delay(60_000L)
                     val refreshed = loadLatest()
                     refreshed.value?.let { rows.clear(); rows.addAll(it) }
                     if (refreshed.error != null) status = refreshed.error
@@ -2122,7 +2290,17 @@ private fun ConversationScreen(
             result.value?.let { messageReactions = it }
         } else messageReactions = emptyMap()
     }
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
+    Box(Modifier.fillMaxSize()) {
+        palette.chatWallpaper?.let { wallpaper ->
+            Image(
+                painter = painterResource(wallpaper),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.84f }
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)))
+        }
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
         ScreenTitle(entry.title, if (entry.type == "main") { if (fa) "اتاق مشترک اعضا" else "Shared member room" } else { if (fa) "گفت‌وگوی مستقل" else "Conversation" }, palette)
         if (groupManageAllowed) {
             TextButton(
@@ -2144,6 +2322,27 @@ private fun ConversationScreen(
             ) {
                 Text(if (fa) "⚙ مدیریت اعضای گروه" else "⚙ Manage group members",
                     color = palette.accent, fontSize = 12.sp)
+            }
+        }
+        if (channelManageAllowed) {
+            TextButton(enabled = !channelManageLoading, onClick = {
+                scope.launch {
+                    channelManageLoading = true
+                    channelManageStatus = ""
+                    val candidates = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadChannelInviteCandidates(accessToken, entry.id)
+                    }
+                    channelInviteCandidates = candidates.value.orEmpty()
+                    channelManageStatus = candidates.error.orEmpty()
+                    val members = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                    }
+                    channelOwnerMembers = members.value.orEmpty()
+                    channelManageDialog = true
+                    channelManageLoading = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (fa) "⚙ مدیریت کانال" else "⚙ Manage channel", color = palette.accent, fontSize = 12.sp)
             }
         }
         if (entry.type == "main") {
@@ -2263,14 +2462,53 @@ private fun ConversationScreen(
                     ?: if (fa) "کاربر" else "Member"
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
+                    horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom
                 ) {
+                if (!isOwnMessage) {
+                    val avatarUrl = senderProfile?.avatarUrl
+                    Box(
+                        Modifier.padding(end = 8.dp, bottom = 2.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(palette.card)
+                            .then(
+                                if (!avatarUrl.isNullOrBlank()) Modifier.clickable {
+                                    selectedProfileAvatar = avatarUrl
+                                } else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(avatarUrl)
+                                    .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                    .addHeader("Authorization", "Bearer $accessToken")
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = if (fa) "عکس پروفایل $senderLabel" else "$senderLabel profile picture",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                senderLabel.trim().firstOrNull()?.uppercase() ?: "N",
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
                 Column(
-                    Modifier.fillMaxWidth(0.88f)
+                    Modifier.fillMaxWidth(0.82f)
                         .background(
-                            if (isOwnMessage) Color(0xFF164F85) else palette.card,
-                            RoundedCornerShape(12.dp)
+                            if (isOwnMessage) palette.accent.copy(alpha = 0.28f)
+                            else palette.surface.copy(alpha = 0.74f),
+                            RoundedCornerShape(16.dp)
                         )
+                        .border(0.8.dp, palette.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
                         .clickable {
                             selectedMessage = message
                             selectedMessageAction = "menu"
@@ -2311,6 +2549,7 @@ private fun ConversationScreen(
                     }
                     if (poll != null) {
                         val summary = pollVotes[message.id] ?: PollVoteSummary(emptyMap(), null)
+                        var showPollStatus by remember(message.id) { mutableStateOf(false) }
                         val totalVotes = summary.counts.values.sum()
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 5.dp)
@@ -2365,6 +2604,80 @@ private fun ConversationScreen(
                                 if (fa) "$totalVotes رأی" else "$totalVotes votes",
                                 color = palette.muted, fontSize = 10.sp
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { showPollStatus = true }) {
+                                    Text(if (fa) "مشاهده وضعیت" else "View status")
+                                }
+                                if (summary.myOption != null) {
+                                    TextButton(
+                                        enabled = !pollBusy,
+                                        onClick = {
+                                            scope.launch {
+                                                pollBusy = true
+                                                val removed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.removePollVote(
+                                                        accessToken, entry.type, message.id, userId
+                                                    )
+                                                }
+                                                if (removed.isSuccess) {
+                                                    val refreshed = withContext(Dispatchers.IO) {
+                                                        MessagingRepository.loadPollVotes(
+                                                            accessToken, entry.type, listOf(message.id), userId
+                                                        )
+                                                    }
+                                                    refreshed.value?.let { pollVotes = pollVotes + it }
+                                                    status = ""
+                                                } else status = removed.error.orEmpty()
+                                                pollBusy = false
+                                            }
+                                        }
+                                    ) {
+                                        Text(if (fa) "پس گرفتن رأی" else "Withdraw vote")
+                                    }
+                                }
+                            }
+                            if (showPollStatus) {
+                                AlertDialog(
+                                    onDismissRequest = { showPollStatus = false },
+                                    title = { Text(if (fa) "وضعیت نظرسنجی" else "Poll status") },
+                                    text = {
+                                        Column(
+                                            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            poll.options.forEachIndexed { optionIndex, option ->
+                                                Text(
+                                                    "$option (${summary.counts[optionIndex] ?: 0})",
+                                                    color = palette.accent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                val voters = summary.voters[optionIndex].orEmpty()
+                                                if (voters.isEmpty()) {
+                                                    Text(if (fa) "هنوز رأیی ثبت نشده" else "No votes yet",
+                                                        color = palette.muted, fontSize = 12.sp)
+                                                } else {
+                                                    voters.forEach { voter ->
+                                                        Text(
+                                                            if (voter.username.isBlank()) voter.displayName
+                                                            else "${voter.displayName}  @${voter.username}",
+                                                            color = Color.White, fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { showPollStatus = false }) {
+                                            Text(if (fa) "بستن" else "Close")
+                                        }
+                                    }
+                                )
+                            }
                         }
                     } else if (message.body.isNotBlank() && !message.body.startsWith("NIGHTHEX_STICKER:")) {
                         Text(message.body, color = Color.White, fontSize = 13.sp)
@@ -2373,17 +2686,79 @@ private fun ConversationScreen(
                     if (!attachmentPath.isNullOrBlank()) {
                         val mime = message.attachmentMime.orEmpty()
                         if (mime.startsWith("image/")) {
+                            var imageLoadState by remember(message.id, attachmentPath, accessToken) {
+                                mutableIntStateOf(0)
+                            }
+                            var signedImageUrl by remember(message.id, attachmentPath, accessToken) {
+                                mutableStateOf<String?>(null)
+                            }
+                            val imageSource = signedImageUrl
+                                ?: MessagingRepository.authenticatedAttachmentUrl(attachmentPath)
                             val imageRequest = ImageRequest.Builder(context)
-                                .data(MessagingRepository.authenticatedAttachmentUrl(attachmentPath))
-                                .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-                                .addHeader("Authorization", "Bearer $accessToken")
-                                .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
-                                .crossfade(true).build()
-                            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                AsyncImage(model = imageRequest, 
+                                .data(imageSource)
+                                .apply {
+                                    if (signedImageUrl == null) {
+                                        addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                        addHeader("Authorization", "Bearer $accessToken")
+                                    }
+                                }
+                                .diskCachePolicy(CachePolicy.DISABLED)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .crossfade(true)
+                                .build()
+                            Box(
+                                Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    .heightIn(min = 72.dp, max = 300.dp)
+                            ) {
+                                AsyncImage(
+                                    model = imageRequest,
                                     contentDescription = message.attachmentName,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onSuccess = { imageLoadState = 2 },
+                                    onError = {
+                                        if (imageLoadState == 0) {
+                                            imageLoadState = 1
+                                            scope.launch {
+                                                val signed = withContext(Dispatchers.IO) {
+                                                    MessagingRepository.createChatAttachmentSignedUrl(
+                                                        accessToken, attachmentPath
+                                                    )
+                                                }
+                                                if (signed.value != null) {
+                                                    signedImageUrl = signed.value
+                                                } else {
+                                                    imageLoadState = 3
+                                                }
+                                            }
+                                        } else {
+                                            imageLoadState = 3
+                                        }
+                                    }
+                                )
+                                if (imageLoadState == 1 || imageLoadState == 0) {
+                                    LinearProgressIndicator(
+                                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                    )
+                                } else if (imageLoadState == 3) {
+                                    Column(
+                                        Modifier.align(Alignment.Center)
+                                            .background(palette.card, RoundedCornerShape(10.dp))
+                                            .padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            if (fa) "نمایش عکس ناموفق بود" else "Image could not be loaded",
+                                            color = palette.muted, fontSize = 11.sp
+                                        )
+                                        TextButton(onClick = {
+                                            imageLoadState = 0
+                                            signedImageUrl = null
+                                        }) {
+                                            Text(if (fa) "تلاش دوباره" else "Retry", color = palette.accent)
+                                        }
+                                    }
+                                }
                                 if (transferActive && transferMessageId == message.id && transferKind in setOf("download", "gallery")) {
                                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC050912)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                                         LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth().height(3.dp))
@@ -2650,7 +3025,8 @@ private fun ConversationScreen(
                         attachmentBusy = false
                     }
                 }
-            }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent)) {
+            }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)) {
                 Text(if (attachmentBusy) "…" else if (fa) "ارسال" else "Send")
             }
         }
@@ -2814,25 +3190,47 @@ private fun ConversationScreen(
             containerColor = palette.surface
         )
     }
+    selectedProfileAvatar?.let { avatarUrl ->
+        Dialog(onDismissRequest = { selectedProfileAvatar = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = palette.surface
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(avatarUrl)
+                            .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                            .addHeader("Authorization", "Bearer $accessToken")
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 440.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                    TextButton(onClick = { selectedProfileAvatar = null }) {
+                        Text(if (fa) "بستن" else "Close", color = palette.accent)
+                    }
+                }
+            }
+        }
+    }
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
         val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
-        val canDelete = canEdit || (isAdmin && entry.type == "main")
+        val canDelete = canEdit || (isAdmin && message.senderId != userId)
         AlertDialog(
-            modifier = Modifier.widthIn(max = 304.dp),
-            shape = RoundedCornerShape(22.dp),
-            tonalElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 280.dp),
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 0.dp,
             onDismissRequest = { if (!actionLoading) selectedMessage = null },
-            title = {
-                Text(
-                    when (selectedMessageAction) {
-                        "edit" -> if (fa) "ویرایش پیام" else "Edit message"
-                        "react" -> if (fa) "واکنش به پیام" else "React to message"
-                        "report" -> if (fa) "گزارش پیام" else "Report message"
-                        else -> if (fa) "گزینه‌های پیام" else "Message options"
-                    }
-                )
-            },
+            title = null,
+            containerColor = Color.Transparent,
             text = {
                 if (selectedMessageAction == "react") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2889,8 +3287,12 @@ private fun ConversationScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            Modifier.fillMaxWidth()
+                                .offset(y = (-10).dp)
+                                .background(Color(0xD92A2930), RoundedCornerShape(24.dp))
+                                .border(1.dp, palette.accent.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😁").forEach { emoji ->
@@ -2950,8 +3352,7 @@ private fun ConversationScreen(
                                     actionLoading = true
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            if (canEdit) MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
-                                            else MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
+                                            MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
                                         }
                                         if (result.isSuccess) {
                                             rows.removeAll { it.id == message.id }
@@ -3040,10 +3441,6 @@ private fun ConversationScreen(
                             }
                         }
                     ) { Text(if (actionLoading) "…" else if (fa) "ذخیره" else "Save") }
-                } else {
-                    TextButton(onClick = { selectedMessage = null }) {
-                        Text(if (fa) "بستن" else "Close")
-                    }
                 }
             },
             dismissButton = {
@@ -3053,6 +3450,155 @@ private fun ConversationScreen(
                     }
                 }
             }
+        )
+    }
+    if (channelManageDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!channelManageLoading) channelManageDialog = false },
+            title = { Text(if (fa) "مدیریت کانال" else "Channel management", color = palette.accent) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(if (fa) "افزودن اعضا" else "Add members", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    channelInviteCandidates.forEach { person ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            channelSelectedInviteIds = if (person.userId in channelSelectedInviteIds) channelSelectedInviteIds - person.userId else channelSelectedInviteIds + person.userId
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = person.userId in channelSelectedInviteIds, onCheckedChange = { checked ->
+                                channelSelectedInviteIds = if (checked) channelSelectedInviteIds + person.userId else channelSelectedInviteIds - person.userId
+                            })
+                            Text(person.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                    Button(enabled = !channelManageLoading && channelSelectedInviteIds.isNotEmpty(), onClick = {
+                        scope.launch {
+                            channelManageLoading = true
+                            val chosen = channelInviteCandidates.filter { it.userId in channelSelectedInviteIds }
+                            var count = 0
+                            chosen.forEach { person ->
+                                val result = withContext(Dispatchers.IO) {
+                                    MessagingRepository.inviteToChannel(accessToken, entry.id, person.username)
+                                }
+                                if (result.isSuccess) count++
+                            }
+                            channelManageStatus = if (fa) count.toString() + " عضو اضافه شد." else count.toString() + " members added."
+                            channelSelectedInviteIds = emptySet()
+                            channelInviteCandidates = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadChannelInviteCandidates(accessToken, entry.id)
+                            }.value.orEmpty()
+                            channelOwnerMembers = withContext(Dispatchers.IO) {
+                                MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                            }.value.orEmpty()
+                            channelManageLoading = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (fa) "افزودن انتخاب‌شده‌ها" else "Add selected")
+                    }
+                    Divider(color = palette.border)
+                    Text(if (fa) "اعضای کانال" else "Channel members", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    channelOwnerMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                                if (member.isSuspended) Text(if (fa) "تعلیق فعال" else "Suspended", color = Color(0xFFFF9999), fontSize = 9.sp)
+                            }
+                            TextButton(enabled = !channelManageLoading, onClick = {
+                                scope.launch {
+                                    channelManageLoading = true
+                                    if (member.isSuspended) {
+                                        val restored = withContext(Dispatchers.IO) {
+                                            MessagingRepository.ownerUnsuspendChannelMember(accessToken, entry.id, member.userId)
+                                        }
+                                        channelManageStatus = restored.error.orEmpty().ifBlank { if (fa) "تعلیق لغو شد." else "Suspension lifted." }
+                                    } else channelSuspendTarget = member
+                                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                                    }.value.orEmpty()
+                                    channelManageLoading = false
+                                }
+                            }) {
+                                Text(if (member.isSuspended) { if (fa) "لغو تعلیق" else "Unsuspend" } else { if (fa) "تعلیق" else "Suspend" },
+                                    color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                            }
+                            TextButton(enabled = !channelManageLoading, onClick = {
+                                scope.launch {
+                                    channelManageLoading = true
+                                    val removed = withContext(Dispatchers.IO) {
+                                        MessagingRepository.ownerRemoveChannelMember(accessToken, entry.id, member.userId)
+                                    }
+                                    channelManageStatus = removed.error.orEmpty().ifBlank { if (fa) "عضو اخراج شد." else "Member removed." }
+                                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                                    }.value.orEmpty()
+                                    channelManageLoading = false
+                                }
+                            }) { Text(if (fa) "اخراج" else "Remove", color = Color(0xFFFF7777), fontSize = 10.sp) }
+                        }
+                    }
+                    OutlinedButton(onClick = { channelDeleteConfirm = true }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7777))) {
+                        Text(if (fa) "حذف کانال" else "Delete channel")
+                    }
+                    if (channelManageStatus.isNotBlank()) Text(channelManageStatus, color = palette.muted, fontSize = 10.sp)
+                    if (channelManageLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent)
+                }
+            },
+            confirmButton = { TextButton(onClick = { channelManageDialog = false }, enabled = !channelManageLoading) { Text(if (fa) "بستن" else "Close") } },
+            containerColor = palette.surface
+        )
+    }
+    if (channelDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { channelDeleteConfirm = false },
+            title = { Text(if (fa) "حذف کانال؟" else "Delete channel?") },
+            text = { Text(if (fa) "پیام‌ها و عضویت‌های این کانال نیز حذف می‌شوند و این کار قابل بازگشت نیست." else "This permanently deletes this channel, its messages and memberships.") },
+            confirmButton = { TextButton(onClick = {
+                scope.launch {
+                    channelManageLoading = true
+                    val result = withContext(Dispatchers.IO) { MessagingRepository.deleteOwnedChannel(accessToken, entry.id) }
+                    channelManageStatus = result.error.orEmpty().ifBlank { if (fa) "کانال حذف شد." else "Channel deleted." }
+                    channelManageLoading = false
+                    channelDeleteConfirm = false
+                    if (result.isSuccess) onBack()
+                }
+            }, enabled = !channelManageLoading) { Text(if (fa) "حذف نهایی" else "Delete", color = Color(0xFFFF7777)) } },
+            dismissButton = { TextButton(onClick = { channelDeleteConfirm = false }) { Text(if (fa) "انصراف" else "Cancel") } },
+            containerColor = palette.surface
+        )
+    }
+    if (channelSuspendTarget != null) {
+        AlertDialog(
+            onDismissRequest = { channelSuspendTarget = null },
+            title = { Text(if (fa) "تعلیق عضو" else "Suspend member") },
+            text = {
+                Column {
+                    Text(channelSuspendTarget?.displayName.orEmpty(), color = palette.muted)
+                    listOf(1, 6, 24, 72, 168).forEach { hours ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = channelSuspendHours == hours, onClick = { channelSuspendHours = hours })
+                            Text(when (hours) { 1 -> if (fa) "۱ ساعت" else "1 hour"; 6 -> if (fa) "۶ ساعت" else "6 hours"; 24 -> if (fa) "۲۴ ساعت" else "24 hours"; 72 -> if (fa) "۳ روز" else "3 days"; else -> if (fa) "۷ روز" else "7 days" }, color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedTextField(value = channelSuspendReason, onValueChange = { channelSuspendReason = it.take(500) }, label = { Text(if (fa) "دلیل" else "Reason") })
+                }
+            },
+            confirmButton = { TextButton(enabled = channelSuspendReason.trim().length >= 3, onClick = {
+                val target = channelSuspendTarget ?: return@TextButton
+                scope.launch {
+                    channelManageLoading = true
+                    val result = withContext(Dispatchers.IO) {
+                        MessagingRepository.ownerSuspendChannelMember(accessToken, entry.id, target.userId, channelSuspendHours, channelSuspendReason)
+                    }
+                    channelManageStatus = result.error.orEmpty().ifBlank { if (fa) "عضو تعلیق شد." else "Member suspended." }
+                    channelOwnerMembers = withContext(Dispatchers.IO) {
+                        MessagingRepository.loadOwnedChannelMembers(accessToken, entry.id)
+                    }.value.orEmpty()
+                    channelManageLoading = false
+                    channelSuspendTarget = null
+                }
+            }) { Text(if (fa) "تأیید" else "Confirm") } },
+            dismissButton = { TextButton(onClick = { channelSuspendTarget = null }) { Text(if (fa) "انصراف" else "Cancel") } },
+            containerColor = palette.surface
         )
     }
     if (groupManageDialog) {
@@ -3162,6 +3708,7 @@ private fun ConversationScreen(
             containerColor = palette.surface
         )
     }
+    }
 }
 
 @Composable
@@ -3221,7 +3768,8 @@ private fun ContactsScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) {
             Text(if (loading) "…" else if (fa) "شروع گفت‌وگوی خصوصی" else "Start private chat")
         }
@@ -3268,7 +3816,8 @@ private fun ContactsScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
         ) { Text(if (groupLoading) "…" else if (fa) "ساخت گروه" else "Create group") }
         Text(
             if (fa) "برای شروع گفت‌وگو، فرد باید قبلاً در NIGHTHEX ثبت‌نام کرده باشد و شناسه کاربری او را داشته باشی."
@@ -3374,6 +3923,16 @@ private fun SettingsScreen(
     var channelName by remember { mutableStateOf("") }
     var channelDescription by remember { mutableStateOf("") }
     var inviteAddress by remember { mutableStateOf("") }
+    var inviteCandidates by remember { mutableStateOf<List<MemberDirectoryItem>>(emptyList()) }
+    var selectedInviteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var inviteCandidatesLoading by remember { mutableStateOf(false) }
+    var ownerChannelMembers by remember { mutableStateOf<List<AdminChannelMember>>(emptyList()) }
+    var ownerChannelLoading by remember { mutableStateOf(false) }
+    var ownerChannelStatus by remember { mutableStateOf("") }
+    var selectedOwnerMember by remember { mutableStateOf<AdminChannelMember?>(null) }
+    var ownerSuspendHours by remember { mutableIntStateOf(24) }
+    var ownerSuspendReason by remember { mutableStateOf("Channel moderation") }
+    var deleteChannelConfirm by remember { mutableStateOf(false) }
     var draftStatus by remember { mutableStateOf("") }
     var channelSaving by remember { mutableStateOf(false) }
     var inviteSaving by remember { mutableStateOf(false) }
@@ -3392,8 +3951,12 @@ private fun SettingsScreen(
     var profileStatus by remember { mutableStateOf("") }
     var profileExpanded by remember { mutableStateOf(false) }
     var profileBio by remember { mutableStateOf("") }
+    var profileAvatarUrl by remember { mutableStateOf("") }
+    var profileAvatarPreviewOpen by remember { mutableStateOf(false) }
+    var avatarUploading by remember { mutableStateOf(false) }
     var accountActivity by remember { mutableStateOf<AccountActivity?>(null) }
     var accountActivityError by remember { mutableStateOf("") }
+    var accountActivityExpanded by remember { mutableStateOf(false) }
     var selectedAdminMember by remember { mutableStateOf<AdminMember?>(null) }
     var selectedAdminDetail by remember { mutableStateOf<AdminMemberDetail?>(null) }
     var selectedAdminChannels by remember { mutableStateOf<List<AdminMemberChannel>>(emptyList()) }
@@ -3415,6 +3978,24 @@ private fun SettingsScreen(
     var suspensionHours by remember { mutableIntStateOf(24) }
     var profileUsername by remember { mutableStateOf("") }
     var profileDisplayName by remember { mutableStateOf("") }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !avatarUploading) {
+            scope.launch {
+                avatarUploading = true
+                profileStatus = if (fa) "در حال بارگذاری تصویر پروفایل..." else "Uploading profile picture..."
+                val result = withContext(Dispatchers.IO) {
+                    AvatarStorageRepository.uploadAvatar(context, uri, accessToken, userId)
+                }
+                if (result.isSuccess) {
+                    profileAvatarUrl = result.value.orEmpty()
+                    profileStatus = if (fa) "تصویر پروفایل ذخیره شد." else "Profile picture saved."
+                } else {
+                    profileStatus = result.error ?: if (fa) "ذخیره تصویر ناموفق بود." else "Could not save profile picture."
+                }
+                avatarUploading = false
+            }
+        }
+    }
     var devicesExpanded by remember { mutableStateOf(false) }
     var deviceSessions by remember { mutableStateOf<List<DeviceSession>>(emptyList()) }
     var devicesLoading by remember { mutableStateOf(false) }
@@ -3425,18 +4006,20 @@ private fun SettingsScreen(
     LaunchedEffect(managementExpanded, accessToken) {
         if (managementExpanded) {
             suspend fun refreshModerationData() {
-                adminMembersLoading = true
-                reportsLoading = true
+                if (adminMembers.isEmpty()) adminMembersLoading = true
+                if (messageReports.isEmpty()) reportsLoading = true
                 val result = withContext(Dispatchers.IO) { MessagingRepository.loadAdminMembers(accessToken) }
-                adminMembers = result.value.orEmpty()
+                result.value?.let { fresh -> if (fresh != adminMembers) adminMembers = fresh }
                 val reports = withContext(Dispatchers.IO) { MessagingRepository.loadMessageReports(accessToken) }
-                messageReports = reports.value.orEmpty()
+                reports.value?.let { fresh -> if (fresh != messageReports) messageReports = fresh }
                 val mainId = withContext(Dispatchers.IO) { MessagingRepository.mainChannelId(accessToken) }.value
                 if (mainId != null) {
                     val suspensions = withContext(Dispatchers.IO) {
                         MessagingRepository.loadChannelSuspensions(accessToken, mainId)
                     }
-                    activeChannelSuspensions = suspensions.value.orEmpty()
+                    suspensions.value?.let { fresh ->
+                        if (fresh != activeChannelSuspensions) activeChannelSuspensions = fresh
+                    }
                 }
                 moderationStatus = result.error ?: reports.error.orEmpty()
                 adminMembersLoading = false
@@ -3444,22 +4027,30 @@ private fun SettingsScreen(
             }
             refreshModerationData()
             while (true) {
-                delay(30_000L)
+                delay(60_000L)
                 refreshModerationData()
             }
         }
     }
-    LaunchedEffect(accessToken, userId) {
-        val activity = withContext(Dispatchers.IO) { MessagingRepository.loadMyAccountActivity(accessToken) }
-        accountActivity = activity.value
-        accountActivityError = activity.error.orEmpty()
-        profileLoading = true
+    LaunchedEffect(accountActivityExpanded, accessToken) {
+        if (accountActivityExpanded && accountActivity == null) {
+            val activity = withContext(Dispatchers.IO) {
+                MessagingRepository.loadMyAccountActivity(accessToken)
+            }
+            accountActivity = activity.value
+            accountActivityError = activity.error.orEmpty()
+        }
+    }
+    LaunchedEffect(userId) {
+        // Load the profile once per account. Access-token rotation must not
+        // reset the editable fields while the user is viewing or editing them.
         val profile = withContext(Dispatchers.IO) {
             UserProfileRepository.getProfile(userId, accessToken)
         }
         profileUsername = profile?.username.orEmpty()
         profileDisplayName = profile?.displayName.orEmpty()
         profileBio = profile?.bio.orEmpty()
+        profileAvatarUrl = profile?.avatarUrl.orEmpty()
         profileLoading = false
     }
     LaunchedEffect(selectedAdminMember?.userId, accessToken) {
@@ -3758,18 +4349,35 @@ private fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        modifier = Modifier.size(58.dp),
-                        shape = RoundedCornerShape(29.dp),
+                        modifier = Modifier.size(58.dp).then(
+                            if (profileAvatarUrl.isNotBlank()) Modifier.clickable { profileAvatarPreviewOpen = true }
+                            else Modifier
+                        ),
+                        shape = CircleShape,
                         color = palette.card
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                profileDisplayName.trim().firstOrNull()?.uppercase()
-                                    ?: profileUsername.firstOrNull()?.uppercase() ?: "N",
-                                color = palette.accent,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (profileAvatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(profileAvatarUrl)
+                                        .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                        .addHeader("Authorization", "Bearer $accessToken")
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    profileDisplayName.trim().firstOrNull()?.uppercase()
+                                        ?: profileUsername.firstOrNull()?.uppercase() ?: "N",
+                                    color = palette.accent,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(12.dp))
@@ -3788,6 +4396,28 @@ private fun SettingsScreen(
                         )
                     }
                 }
+                TextButton(
+                    onClick = { avatarPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+                    enabled = !profileLoading && !profileSaving && !avatarUploading,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                ) {
+                    Text(
+                        if (avatarUploading) {
+                            if (fa) "در حال ذخیره..." else "Saving..."
+                        } else if (fa) {
+                            if (profileAvatarUrl.isBlank()) "انتخاب تصویر پروفایل" else "تغییر تصویر پروفایل"
+                        } else {
+                            if (profileAvatarUrl.isBlank()) "Choose profile picture" else "Change profile picture"
+                        },
+                        color = palette.accent
+                    )
+                }
+                Text(
+                    if (fa) "فرمت‌های JPG، PNG و WEBP؛ حداکثر ۳ مگابایت." else "JPG, PNG or WEBP; maximum 3 MB.",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 OutlinedTextField(
                     value = profileDisplayName,
                     onValueChange = { profileDisplayName = it.take(48) },
@@ -3843,10 +4473,41 @@ private fun SettingsScreen(
                     enabled = !profileLoading && !profileSaving &&
                         profileDisplayName.isNotBlank() && profileUsername.length in 3..24,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (profileLoading || profileSaving) "…" else if (fa) "ذخیره پروفایل" else "Save profile") }
                 if (profileStatus.isNotBlank()) {
                     Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        if (profileAvatarPreviewOpen && profileAvatarUrl.isNotBlank()) {
+            Dialog(onDismissRequest = { profileAvatarPreviewOpen = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surface
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(profileAvatarUrl)
+                                .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                .addHeader("Authorization", "Bearer $accessToken")
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 440.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                        TextButton(onClick = { profileAvatarPreviewOpen = false }) {
+                            Text(if (fa) "بستن" else "Close", color = palette.accent)
+                        }
+                    }
                 }
             }
         }
@@ -3855,9 +4516,10 @@ private fun SettingsScreen(
             if (fa) "آمار فعالیت حساب" else "Account activity",
             if (fa) "تاریخ ساخت، آخرین فعالیت و نشست‌های فعال" else "Creation date, last activity and active sessions",
             "◷", palette
-        ) { }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
-            .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp)) {
+        ) { accountActivityExpanded = !accountActivityExpanded }
+        if (accountActivityExpanded) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp)
+                .background(palette.surface, RoundedCornerShape(12.dp)).padding(13.dp)) {
             val stats = accountActivity
             if (stats == null) {
                 Text(accountActivityError.ifBlank { if (fa) "در حال دریافت آمار…" else "Loading account activity…" }, color = palette.muted, fontSize = 11.sp)
@@ -3875,6 +4537,7 @@ private fun SettingsScreen(
                         Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
             }
         }
 
@@ -4050,7 +4713,8 @@ private fun SettingsScreen(
                             Spacer(Modifier.height(7.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Button(enabled = !moderationLoading, modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                                     onClick = { scope.launch {
                                         moderationLoading = true
                                         val result = withContext(Dispatchers.IO) {
@@ -4449,10 +5113,26 @@ private fun SettingsScreen(
                             }
                             if (created.value != null) {
                                 createdChannelId = created.value
-                                draftStatus = if (fa) "کانال خصوصی ساخته شد. حالا می‌توانی اعضا را دعوت کنی."
-                                    else "Private channel created. You can now invite members."
+                                draftStatus = if (fa) "کانال ساخته شد. اعضا را از فهرست انتخاب کن."
+                                    else "Channel created. Select members from the list."
                                 channelName = ""
                                 channelDescription = ""
+                                inviteCandidatesLoading = true
+                                ownerChannelLoading = true
+                                scope.launch {
+                                    val candidates = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadChannelInviteCandidates(accessToken, created.value)
+                                    }
+                                    inviteCandidates = candidates.value.orEmpty()
+                                    if (candidates.error != null) draftStatus = candidates.error
+                                    inviteCandidatesLoading = false
+                                    val members = withContext(Dispatchers.IO) {
+                                        MessagingRepository.loadOwnedChannelMembers(accessToken, created.value)
+                                    }
+                                    ownerChannelMembers = members.value.orEmpty()
+                                    ownerChannelStatus = members.error.orEmpty()
+                                    ownerChannelLoading = false
+                                }
                             } else {
                                 draftStatus = created.error ?: if (fa) "ساخت کانال ناموفق بود." else "Could not create channel."
                             }
@@ -4461,45 +5141,137 @@ private fun SettingsScreen(
                     },
                     enabled = !channelSaving && channelName.trim().length in 2..48,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp)
                 ) { Text(if (channelSaving) "…" else if (fa) "ساخت کانال" else "Create channel") }
 
                 if (createdChannelId.isNotBlank()) {
                     Divider(color = palette.border.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 10.dp))
-                    Text(
-                        if (fa) "دعوت عضو با شناسه کاربری" else "Invite by username",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                    )
-                    OutlinedTextField(
-                        value = inviteAddress,
-                        onValueChange = {
-                            inviteAddress = it.filter { ch ->
-                                ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
-                            }.take(24).lowercase()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(if (fa) "شناسه کاربری عضو" else "Member username") },
-                        enabled = !inviteSaving
-                    )
-                    Button(
-                        onClick = {
+                    Text(if (fa) "افزودن اعضا" else "Add members", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (fa) "فقط نام نمایشی اعضا نمایش داده می‌شود." else "Only member display names are shown.", color = palette.muted, fontSize = 10.sp)
+                    if (inviteCandidatesLoading) {
+                        LoadingStatePanel(fa, palette, if (fa) "در حال دریافت فهرست اعضا…" else "Loading member list…")
+                    } else if (inviteCandidates.isEmpty()) {
+                        Text(if (fa) "عضو دیگری برای افزودن پیدا نشد." else "No other members are available to add.", color = palette.muted, fontSize = 11.sp)
+                    } else {
+                        inviteCandidates.forEach { candidate ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                selectedInviteIds = if (candidate.userId in selectedInviteIds) selectedInviteIds - candidate.userId else selectedInviteIds + candidate.userId
+                            }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = candidate.userId in selectedInviteIds, onCheckedChange = { checked ->
+                                    selectedInviteIds = if (checked) selectedInviteIds + candidate.userId else selectedInviteIds - candidate.userId
+                                }, colors = CheckboxDefaults.colors(checkedColor = palette.accent))
+                                Text(candidate.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                            }
+                        }
+                        Button(enabled = !inviteSaving && selectedInviteIds.isNotEmpty(), modifier = Modifier.fillMaxWidth(), onClick = {
                             scope.launch {
                                 inviteSaving = true
-                                val invited = withContext(Dispatchers.IO) {
-                                    MessagingRepository.inviteToChannel(accessToken, createdChannelId, inviteAddress)
+                                val selected = inviteCandidates.filter { it.userId in selectedInviteIds }
+                                var added = 0
+                                var failed = 0
+                                selected.forEach { person ->
+                                    val result = withContext(Dispatchers.IO) {
+                                        MessagingRepository.inviteToChannel(accessToken, createdChannelId, person.username)
+                                    }
+                                    if (result.isSuccess) added++ else failed++
                                 }
-                                draftStatus = if (invited.isSuccess) {
-                                    inviteAddress = ""
-                                    if (fa) "دعوت‌نامه برای عضو ثبت شد." else "Member invitation was created."
-                                } else invited.error ?: if (fa) "دعوت عضو ناموفق بود." else "Could not invite member."
+                                draftStatus = if (fa) added.toString() + " عضو اضافه شد" + if (failed > 0) "؛ " + failed + " مورد ناموفق بود." else "." else added.toString() + " members added" + if (failed > 0) "; " + failed + " failed." else "."
+                                selectedInviteIds = emptySet()
+                                val refreshed = withContext(Dispatchers.IO) { MessagingRepository.loadChannelInviteCandidates(accessToken, createdChannelId) }
+                                inviteCandidates = refreshed.value.orEmpty()
+                                val members = withContext(Dispatchers.IO) { MessagingRepository.loadOwnedChannelMembers(accessToken, createdChannelId) }
+                                ownerChannelMembers = members.value.orEmpty()
                                 inviteSaving = false
                             }
-                        },
-                        enabled = !inviteSaving && inviteAddress.length in 3..24,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
-                    ) { Text(if (inviteSaving) "…" else if (fa) "دعوت عضو" else "Invite member") }
+                        }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f))) {
+                            Text(if (inviteSaving) "…" else if (fa) "افزودن اعضای انتخاب‌شده (" + selectedInviteIds.size + ")" else "Add selected (" + selectedInviteIds.size + ")")
+                        }
+                    }
+
+                    Divider(color = palette.border.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 10.dp))
+                    Text(if (fa) "مدیریت اعضای کانال" else "Channel member management", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (ownerChannelLoading) LoadingStatePanel(fa, palette, if (fa) "در حال دریافت اعضا…" else "Loading members…")
+                    else if (ownerChannelMembers.isEmpty()) Text(if (fa) "هنوز عضوی در کانال نیست." else "No members in this channel yet.", color = palette.muted, fontSize = 11.sp)
+                    else ownerChannelMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName.ifBlank { if (fa) "کاربر NIGHTHEX" else "NIGHTHEX member" }, color = Color.White, fontSize = 12.sp)
+                                if (member.isSuspended) Text(if (fa) "تعلیق فعال" else "Suspended", color = Color(0xFFFFA0A0), fontSize = 9.sp)
+                            }
+                            TextButton(enabled = !ownerChannelLoading && !member.isSuspended, onClick = { selectedOwnerMember = member }) {
+                                Text(if (fa) "تعلیق" else "Suspend", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                            }
+                            TextButton(enabled = !ownerChannelLoading, onClick = {
+                                scope.launch {
+                                    ownerChannelLoading = true
+                                    val removed = withContext(Dispatchers.IO) { MessagingRepository.ownerRemoveChannelMember(accessToken, createdChannelId, member.userId) }
+                                    ownerChannelStatus = removed.error.orEmpty().ifBlank { if (fa) "عضو از کانال اخراج شد." else "Member removed from channel." }
+                                    val refreshed = withContext(Dispatchers.IO) { MessagingRepository.loadOwnedChannelMembers(accessToken, createdChannelId) }
+                                    ownerChannelMembers = refreshed.value.orEmpty()
+                                    ownerChannelLoading = false
+                                }
+                            }) { Text(if (fa) "اخراج" else "Remove", color = Color(0xFFFF7777), fontSize = 10.sp) }
+                        }
+                    }
+                    if (ownerChannelStatus.isNotBlank()) Text(ownerChannelStatus, color = palette.muted, fontSize = 10.sp)
+                    OutlinedButton(onClick = { deleteChannelConfirm = true }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7777))) {
+                        Text(if (fa) "حذف کانال" else "Delete channel")
+                    }
+                    if (selectedOwnerMember != null) {
+                        AlertDialog(onDismissRequest = { selectedOwnerMember = null },
+                            title = { Text(if (fa) "تعلیق عضو" else "Suspend member") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(selectedOwnerMember?.displayName.orEmpty(), color = palette.muted)
+                                    Text(if (fa) "مدت تعلیق" else "Suspension duration", color = Color.White)
+                                    listOf(1, 6, 24, 72, 168).forEach { hours ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            RadioButton(selected = ownerSuspendHours == hours, onClick = { ownerSuspendHours = hours })
+                                            Text(when (hours) { 1 -> if (fa) "۱ ساعت" else "1 hour"; 6 -> if (fa) "۶ ساعت" else "6 hours"; 24 -> if (fa) "۲۴ ساعت" else "24 hours"; 72 -> if (fa) "۳ روز" else "3 days"; else -> if (fa) "۷ روز" else "7 days" }, color = Color.White, fontSize = 12.sp)
+                                        }
+                                    }
+                                    OutlinedTextField(value = ownerSuspendReason, onValueChange = { ownerSuspendReason = it.take(500) },
+                                        label = { Text(if (fa) "دلیل تعلیق" else "Reason") })
+                                }
+                            },
+                            confirmButton = { TextButton(enabled = ownerSuspendReason.trim().length >= 3, onClick = {
+                                val target = selectedOwnerMember ?: return@TextButton
+                                scope.launch {
+                                    ownerChannelLoading = true
+                                    val result = withContext(Dispatchers.IO) { MessagingRepository.ownerSuspendChannelMember(accessToken, createdChannelId, target.userId, ownerSuspendHours, ownerSuspendReason) }
+                                    ownerChannelStatus = result.error.orEmpty().ifBlank { if (fa) "عضو تعلیق شد." else "Member suspended." }
+                                    val refreshed = withContext(Dispatchers.IO) { MessagingRepository.loadOwnedChannelMembers(accessToken, createdChannelId) }
+                                    ownerChannelMembers = refreshed.value.orEmpty()
+                                    ownerChannelLoading = false
+                                    selectedOwnerMember = null
+                                }
+                            }) { Text(if (fa) "تأیید" else "Confirm") } },
+                            dismissButton = { TextButton(onClick = { selectedOwnerMember = null }) { Text(if (fa) "انصراف" else "Cancel") } },
+                            containerColor = palette.surface)
+                    }
+                    if (deleteChannelConfirm) {
+                        AlertDialog(onDismissRequest = { deleteChannelConfirm = false },
+                            title = { Text(if (fa) "حذف کانال؟" else "Delete channel?") },
+                            text = { Text(if (fa) "این کار پیام‌ها و عضویت‌های همین کانال را نیز حذف می‌کند و قابل بازگشت نیست." else "This permanently deletes this channel, its messages and memberships.") },
+                            confirmButton = { TextButton(onClick = {
+                                scope.launch {
+                                    channelSaving = true
+                                    val deleted = withContext(Dispatchers.IO) { MessagingRepository.deleteOwnedChannel(accessToken, createdChannelId) }
+                                    draftStatus = deleted.error.orEmpty().ifBlank { if (fa) "کانال حذف شد." else "Channel deleted." }
+                                    if (deleted.isSuccess) {
+                                        createdChannelId = ""
+                                        inviteCandidates = emptyList()
+                                        ownerChannelMembers = emptyList()
+                                    }
+                                    channelSaving = false
+                                    deleteChannelConfirm = false
+                                }
+                            }) { Text(if (fa) "حذف نهایی" else "Delete", color = Color(0xFFFF7777)) } },
+                            dismissButton = { TextButton(onClick = { deleteChannelConfirm = false }) { Text(if (fa) "انصراف" else "Cancel") } },
+                            containerColor = palette.surface)
+                    }
                 }
                 if (draftStatus.isNotBlank()) {
                     Spacer(Modifier.height(7.dp))
@@ -4754,18 +5526,23 @@ private fun SettingsScreen(
 
         SettingsRow(
             if (fa) "تم‌ها" else "Themes",
-            themeLabel(selectedTheme, fa),
+            if (themeExpanded) {
+                if (fa) "یک ظاهر را انتخاب کن" else "Choose an appearance"
+            } else {
+                themeLabel(selectedTheme, fa)
+            },
             "◐", palette
         ) { themeExpanded = !themeExpanded }
         if (themeExpanded) {
-            listOf("default", "hacker", "tactical", "royal").forEach { id ->
+            listOf("default", "royal", "infernal_dragon", "moonlit_wolf", "enchanted_forest").forEach { id ->
                 val theme = NightThemes.getValue(id)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
                         .background(
-                            if (selectedTheme == id) theme.card else theme.surface,
-                            RoundedCornerShape(14.dp)
+                            if (selectedTheme == id) theme.card.copy(alpha = 0.88f) else theme.surface.copy(alpha = 0.76f),
+                            RoundedCornerShape(16.dp)
                         )
+                        .border(0.8.dp, theme.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
                         .clickable { onThemeChange(id) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4896,7 +5673,8 @@ private fun SettingsScreen(
                 Button(
                     onClick = { cloudFilePicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.86f)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
                     enabled = !cloudLoading
                 ) { Text(if (fa) "بارگذاری فایل" else "Upload file") }
                 OutlinedButton(

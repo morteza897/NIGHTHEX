@@ -16,8 +16,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "Method not allowed." });
 
-  const authorization = req.headers.get("Authorization") ?? "";
-  const token = authorization.replace(/^Bearer\s+/i, "").trim();
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return reply(401, { error: "Authentication required." });
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -33,10 +32,13 @@ Deno.serve(async (req: Request) => {
 
   let body: { itemType?: string; messageId?: string };
   try { body = await req.json(); } catch { return reply(400, { error: "Invalid request body." }); }
+
   const messageId = (body.messageId ?? "").trim();
-  const isChannel = body.itemType === "channel" || body.itemType === "main";
-  if (!messageId || messageId.length > 64) return reply(400, { error: "Invalid message ID." });
-  if (!isChannel && body.itemType !== "conversation" && body.itemType !== "private") {
+  const itemType = (body.itemType ?? "").trim();
+  if (!/^[0-9a-fA-F-]{36}$/.test(messageId)) return reply(400, { error: "Invalid message ID." });
+
+  const isChannel = itemType === "channel" || itemType === "main";
+  if (!isChannel && itemType !== "conversation" && itemType !== "private") {
     return reply(400, { error: "Invalid message type." });
   }
 
@@ -45,32 +47,53 @@ Deno.serve(async (req: Request) => {
   });
   const table = isChannel ? "channel_posts" : "messages";
   const ownerColumn = isChannel ? "author_id" : "sender_id";
+  const userId = authData.user.id;
+
   const { data: row, error: readError } = await admin
     .from(table)
-    .select("id, attachment_path")
+    .select("id, attachment_path, " + ownerColumn + ", deleted_at")
     .eq("id", messageId)
-    .eq(ownerColumn, authData.user.id)
+    .is("deleted_at", null)
     .maybeSingle();
 
   if (readError) return reply(500, { error: "Could not read the message." });
-  if (!row) return reply(404, { error: "Message not found or not owned by this account." });
+  if (!row) return reply(404, { error: "Message not found or already deleted." });
+
+  const ownerId = String((row as Record<string, unknown>)[ownerColumn] ?? "");
+  if (!ownerId) return reply(409, { error: "Message ownership could not be verified." });
+
+  // Authorization is derived from the protected app_admins table, never from client flags.
+  if (ownerId !== userId) {
+    const { data: adminRecord, error: adminError } = await admin
+      .from("app_admins")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (adminError) return reply(500, { error: "Administrator status could not be verified." });
+    if (!adminRecord) return reply(403, { error: "Administrator permission required to delete another user's message." });
+  }
 
   const path = typeof row.attachment_path === "string" ? row.attachment_path : "";
   if (path) {
-    const expectedPrefix = authData.user.id + "_";
-    if (!path.startsWith(expectedPrefix) || !/^[0-9a-fA-F-]{36}_[A-Za-z0-9._-]{1,200}$/.test(path)) {
+    if (!path.startsWith(ownerId + "_") || !/^[0-9a-fA-F-]{36}_[A-Za-z0-9._-]{1,200}$/.test(path)) {
       return reply(409, { error: "Attachment ownership could not be verified; message was not deleted." });
     }
     const { error: storageError } = await admin.storage.from("nighthex-chat-media").remove([path]);
     if (storageError) return reply(502, { error: "Attachment deletion failed; message was not deleted." });
   }
 
-  const { error: updateError } = await admin
+  const { data: updated, error: updateError } = await admin
     .from(table)
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", messageId)
-    .eq(ownerColumn, authData.user.id);
-  if (updateError) return reply(500, { error: "Attachment was removed, but the message could not be marked deleted." });
+    .eq(ownerColumn, ownerId)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (updateError || !updated) {
+    return reply(500, { error: "Message could not be marked deleted." });
+  }
 
   return reply(200, { ok: true, attachmentDeleted: Boolean(path) });
 });

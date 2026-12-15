@@ -55,12 +55,14 @@ data class ChatPoll(
 
 data class PollVoteSummary(
     val counts: Map<Int, Int>,
-    val myOption: Int?
+    val myOption: Int?,
+    val voters: Map<Int, List<ChatSenderProfile>> = emptyMap()
 )
 
 data class ChatSenderProfile(
     val displayName: String,
-    val username: String
+    val username: String,
+    val avatarUrl: String? = null
 )
 
 data class ChannelDetails(
@@ -90,6 +92,11 @@ data class MessageReport(
     val reporterUsername: String, val reporterDisplayName: String,
     val reportedUserId: String, val reportedUsername: String, val reportedDisplayName: String,
     val messageText: String, val reason: String, val status: String, val createdAt: String
+)
+
+data class AdminChannelMember(
+    val userId: String, val username: String, val displayName: String,
+    val joinedAt: String, val isSuspended: Boolean, val expiresAt: String?
 )
 
 data class ChannelSuspension(
@@ -505,7 +512,7 @@ object MessagingRepository {
         if (ids.isEmpty()) return RepositoryResult(value = emptyMap())
         val filter = ids.joinToString(",") { encoded(it) }
         val result = request(
-            "user_profiles?id=in.($filter)&select=id,display_name,username",
+            "user_profiles?id=in.($filter)&select=id,display_name,username,avatar_url",
             token
         )
         val raw = result.value ?: return RepositoryResult(error = result.error)
@@ -518,7 +525,8 @@ object MessagingRepository {
                         row.optString("id"),
                         ChatSenderProfile(
                             displayName = row.optString("display_name"),
-                            username = row.optString("username")
+                            username = row.optString("username"),
+                            avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -617,19 +625,29 @@ object MessagingRepository {
             val rows = JSONArray(raw)
             val counts = linkedMapOf<String, MutableMap<Int, Int>>()
             val mine = linkedMapOf<String, Int>()
+            val voterRows = linkedMapOf<String, MutableList<Pair<String, Int>>>()
+            val voterIds = linkedSetOf<String>()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
                 val messageId = row.optString("message_id")
                 val user = row.optString("user_id")
                 val option = row.optInt("option_index", -1)
-                if (option >= 0) {
+                if (option >= 0 && user.isNotBlank()) {
                     val byOption = counts.getOrPut(messageId) { linkedMapOf() }
                     byOption[option] = (byOption[option] ?: 0) + 1
+                    voterRows.getOrPut(messageId) { mutableListOf() }.add(user to option)
+                    voterIds.add(user)
                     if (user == currentUserId) mine[messageId] = option
                 }
             }
+            val profiles = loadMessageSenderProfiles(token, voterIds.toList()).value.orEmpty()
             RepositoryResult(value = ids.associateWith { id ->
-                PollVoteSummary(counts[id].orEmpty(), mine[id])
+                val byOption = linkedMapOf<Int, MutableList<ChatSenderProfile>>()
+                voterRows[id].orEmpty().forEach { (voterId, option) ->
+                    val profile = profiles[voterId] ?: ChatSenderProfile("عضو", voterId.take(8))
+                    byOption.getOrPut(option) { mutableListOf() }.add(profile)
+                }
+                PollVoteSummary(counts[id].orEmpty(), mine[id], byOption)
             })
         } catch (_: Exception) {
             RepositoryResult(error = "Poll votes could not be read.")
@@ -656,6 +674,19 @@ object MessagingRepository {
                 .put("option_index", optionIndex),
             "resolution=merge-duplicates,return=minimal"
         )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
+    fun removePollVote(
+        token: String,
+        messageType: String,
+        messageId: String,
+        userId: String
+    ): RepositoryResult<Boolean> {
+        val type = if (messageType == "main" || messageType == "channel") "channel" else "conversation"
+        val query = "chat_poll_votes?message_type=eq.$type&message_id=eq.${encoded(messageId)}&user_id=eq.${encoded(userId)}"
+        val result = request(query, token, "DELETE", prefer = "return=minimal")
         return if (result.isSuccess) RepositoryResult(value = true)
         else RepositoryResult(error = result.error)
     }
@@ -988,6 +1019,17 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun adminDeleteMessage(token: String, itemType: String, messageId: String): RepositoryResult<Boolean> {
+        val result = request(
+            "rpc/admin_delete_message",
+            token,
+            "POST",
+            JSONObject().put("p_item_type", itemType).put("p_message_id", messageId)
+        )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun editMessage(
         token: String,
         itemType: String,
@@ -1139,6 +1181,65 @@ object MessagingRepository {
         val result = request("rpc/admin_unsuspend_channel_member", token, "POST",
             JSONObject().put("p_channel_id", channelId).put("p_username", username))
         return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun loadChannelInviteCandidates(token: String, channelId: String): RepositoryResult<List<MemberDirectoryItem>> {
+        val result = request("rpc/list_channel_invite_candidates", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                MemberDirectoryItem(row.optString("user_id"), row.optString("username"),
+                    row.optString("display_name"), "")
+            })
+        } catch (_: Exception) { RepositoryResult(error = "Invite list could not be read.") }
+    }
+
+    fun deleteOwnedChannel(token: String, channelId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/delete_owned_channel", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun loadOwnedChannelMembers(token: String, channelId: String): RepositoryResult<List<AdminChannelMember>> {
+        val result = request("rpc/owner_list_channel_members", token, "POST",
+            JSONObject().put("p_channel_id", channelId))
+        val raw = result.value ?: return RepositoryResult(error = result.error)
+        return try {
+            val rows = JSONArray(raw)
+            RepositoryResult(value = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                AdminChannelMember(
+                    userId = row.optString("user_id"), username = row.optString("username"),
+                    displayName = row.optString("display_name"), joinedAt = row.optString("joined_at"),
+                    isSuspended = row.optBoolean("is_suspended"),
+                    expiresAt = row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
+                )
+            })
+        } catch (_: Exception) { RepositoryResult(error = "Channel members could not be read.") }
+    }
+
+    fun ownerRemoveChannelMember(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/owner_remove_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun ownerUnsuspendChannelMember(token: String, channelId: String, userId: String): RepositoryResult<Boolean> {
+        val result = request("rpc/owner_unsuspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId))
+        return if (result.isSuccess) RepositoryResult(value = true) else RepositoryResult(error = result.error)
+    }
+
+    fun ownerSuspendChannelMember(
+        token: String, channelId: String, userId: String, hours: Int, reason: String
+    ): RepositoryResult<String> {
+        val result = request("rpc/owner_suspend_channel_member", token, "POST",
+            JSONObject().put("p_channel_id", channelId).put("p_user_id", userId)
+                .put("p_hours", hours).put("p_reason", reason))
+        return result.value?.let { RepositoryResult(value = it) } ?: RepositoryResult(error = result.error)
     }
 
     fun createChannel(
