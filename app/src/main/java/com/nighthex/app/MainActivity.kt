@@ -3152,7 +3152,7 @@ private fun ConversationScreen(
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
         val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
-        val canDelete = canEdit || (isAdmin && !isOwnMessage)
+        val canDelete = canEdit || (isAdmin && message.senderId != userId)
         AlertDialog(
             modifier = Modifier.widthIn(max = 280.dp),
             shape = RoundedCornerShape(24.dp),
