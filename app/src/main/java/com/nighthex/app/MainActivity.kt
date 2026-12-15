@@ -3952,6 +3952,7 @@ private fun SettingsScreen(
     var profileExpanded by remember { mutableStateOf(false) }
     var profileBio by remember { mutableStateOf("") }
     var profileAvatarUrl by remember { mutableStateOf("") }
+    var profileAvatarPreviewOpen by remember { mutableStateOf(false) }
     var avatarUploading by remember { mutableStateOf(false) }
     var accountActivity by remember { mutableStateOf<AccountActivity?>(null) }
     var accountActivityError by remember { mutableStateOf("") }
@@ -4348,8 +4349,11 @@ private fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        modifier = Modifier.size(58.dp),
-                        shape = RoundedCornerShape(29.dp),
+                        modifier = Modifier.size(58.dp).then(
+                            if (profileAvatarUrl.isNotBlank()) Modifier.clickable { profileAvatarPreviewOpen = true }
+                            else Modifier
+                        ),
+                        shape = CircleShape,
                         color = palette.card
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -4474,6 +4478,36 @@ private fun SettingsScreen(
                 ) { Text(if (profileLoading || profileSaving) "…" else if (fa) "ذخیره پروفایل" else "Save profile") }
                 if (profileStatus.isNotBlank()) {
                     Text(profileStatus, color = palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        if (profileAvatarPreviewOpen && profileAvatarUrl.isNotBlank()) {
+            Dialog(onDismissRequest = { profileAvatarPreviewOpen = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surface
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(profileAvatarUrl)
+                                .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                .addHeader("Authorization", "Bearer $accessToken")
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 440.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                        TextButton(onClick = { profileAvatarPreviewOpen = false }) {
+                            Text(if (fa) "بستن" else "Close", color = palette.accent)
+                        }
+                    }
                 }
             }
         }
