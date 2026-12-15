@@ -3918,6 +3918,10 @@ private fun SettingsScreen(
     val context = LocalContext.current
     var createdChannelId by remember { mutableStateOf("") }
     var themeExpanded by remember { mutableStateOf(false) }
+    var appIconExpanded by remember { mutableStateOf(false) }
+    var selectedAppIcon by remember {
+        mutableStateOf(context.getSharedPreferences("nighthex", 0).getString("app_icon", "royal") ?: "royal")
+    }
     var channelExpanded by remember { mutableStateOf(false) }
     var inviteExpanded by remember { mutableStateOf(false) }
     var channelName by remember { mutableStateOf("") }
@@ -5519,6 +5523,64 @@ private fun SettingsScreen(
             Text(
                 if (fa) "نصب به‌روزرسانی با تأیید خود اندروید انجام می‌شود. نسخه جدید باید با همان کلید امضای نسخه نصب‌شده امضا شده باشد."
                 else "Android will ask you to confirm installation. The new APK must use the same signing key as the installed app.",
+                color = palette.muted, fontSize = 9.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 3.dp)
+            )
+        }
+
+        SettingsRow(
+            if (fa) "آیکون برنامه" else "App icon",
+            if (fa) (if (selectedAppIcon == "royal") "تاج بال‌دار" else "شیر سلطنتی")
+            else (if (selectedAppIcon == "royal") "Crowned Wings" else "Royal Lion"),
+            "♛", palette
+        ) { appIconExpanded = !appIconExpanded }
+        if (appIconExpanded) {
+            listOf(
+                Triple("royal", R.drawable.ic_launcher_royal, if (fa) "تاج بال‌دار" else "Crowned Wings"),
+                Triple("lion", R.drawable.ic_launcher_lion, if (fa) "شیر سلطنتی" else "Royal Lion")
+            ).forEach { (id, iconRes, label) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)
+                        .background(
+                            if (selectedAppIcon == id) palette.card.copy(alpha = 0.9f) else palette.surface.copy(alpha = 0.76f),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .border(0.8.dp, palette.border.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+                        .clickable {
+                            val pm = context.packageManager
+                            val royalComponent = android.content.ComponentName(context, "com.nighthex.app.MainActivityRoyalIcon")
+                            val lionComponent = android.content.ComponentName(context, "com.nighthex.app.MainActivityLionIcon")
+                            runCatching {
+                                pm.setComponentEnabledSetting(
+                                    royalComponent,
+                                    if (id == "royal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                                    PackageManager.DONT_KILL_APP
+                                )
+                                pm.setComponentEnabledSetting(
+                                    lionComponent,
+                                    if (id == "lion") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                                    PackageManager.DONT_KILL_APP
+                                )
+                                selectedAppIcon = id
+                                context.getSharedPreferences("nighthex", 0).edit().putString("app_icon", id).apply()
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Image(
+                        painter = painterResource(iconRes),
+                        contentDescription = label,
+                        modifier = Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
+                    )
+                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (selectedAppIcon == id) Text("✓", color = palette.accent, fontSize = 18.sp)
+                }
+            }
+            Text(
+                if (fa) "برای نمایش آیکون جدید ممکن است لانچر گوشی چند لحظه زمان نیاز داشته باشد."
+                else "Your launcher may take a moment to refresh the new icon.",
                 color = palette.muted, fontSize = 9.sp,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 3.dp)
             )
