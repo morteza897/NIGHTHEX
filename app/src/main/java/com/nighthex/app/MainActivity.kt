@@ -42,6 +42,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -1890,6 +1893,7 @@ private fun ConversationScreen(
     var messagesLoading by remember { mutableStateOf(true) }
     var messagesRetry by remember { mutableIntStateOf(0) }
     var senderProfiles by remember(entry.id, userId) { mutableStateOf<Map<String, ChatSenderProfile>>(emptyMap()) }
+    var selectedProfileAvatar by remember { mutableStateOf<String?>(null) }
     val senderIdsKey = rows.map { it.senderId }.filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
     val messageIdsKey = rows.map { it.id }.filter { it.isNotBlank() }.joinToString(",")
     var showChannelDetails by remember { mutableStateOf(false) }
@@ -2458,8 +2462,45 @@ private fun ConversationScreen(
                     ?: if (fa) "کاربر" else "Member"
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
+                    horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom
                 ) {
+                if (!isOwnMessage) {
+                    val avatarUrl = senderProfile?.avatarUrl
+                    Box(
+                        Modifier.padding(end = 8.dp, bottom = 2.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(palette.card)
+                            .then(
+                                if (!avatarUrl.isNullOrBlank()) Modifier.clickable {
+                                    selectedProfileAvatar = avatarUrl
+                                } else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(avatarUrl)
+                                    .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                                    .addHeader("Authorization", "Bearer $accessToken")
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = if (fa) "عکس پروفایل $senderLabel" else "$senderLabel profile picture",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                senderLabel.trim().firstOrNull()?.uppercase() ?: "N",
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
                 Column(
                     Modifier.fillMaxWidth(0.82f)
                         .background(
@@ -3148,6 +3189,36 @@ private fun ConversationScreen(
             confirmButton = {},
             containerColor = palette.surface
         )
+    }
+    selectedProfileAvatar?.let { avatarUrl ->
+        Dialog(onDismissRequest = { selectedProfileAvatar = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = palette.surface
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(avatarUrl)
+                            .addHeader("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                            .addHeader("Authorization", "Bearer $accessToken")
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = if (fa) "تصویر پروفایل" else "Profile picture",
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 440.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                    TextButton(onClick = { selectedProfileAvatar = null }) {
+                        Text(if (fa) "بستن" else "Close", color = palette.accent)
+                    }
+                }
+            }
+        }
     }
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
