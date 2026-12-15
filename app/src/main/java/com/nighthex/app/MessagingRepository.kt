@@ -1017,6 +1017,17 @@ object MessagingRepository {
         else RepositoryResult(error = result.error)
     }
 
+    fun adminDeleteMessage(token: String, itemType: String, messageId: String): RepositoryResult<Boolean> {
+        val result = request(
+            "rpc/admin_delete_message",
+            token,
+            "POST",
+            JSONObject().put("p_item_type", itemType).put("p_message_id", messageId)
+        )
+        return if (result.isSuccess) RepositoryResult(value = true)
+        else RepositoryResult(error = result.error)
+    }
+
     fun editMessage(
         token: String,
         itemType: String,
