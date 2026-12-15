@@ -1,10 +1,11 @@
 name: NIGHTHEX experimental signed APK
-# Build from the current theme branch; artifact only, never publish a release.
+# Build from development branches for testing; publishes a prerelease APK.
 
 on:
   push:
     branches:
       - feature/royal-persian-floating-ui
+      - feature/royal-launcher-icon-picker
   workflow_dispatch:
 
 permissions:
