@@ -3152,7 +3152,7 @@ private fun ConversationScreen(
     val clipboardManager = LocalClipboardManager.current
     selectedMessage?.let { message ->
         val canEdit = message.senderId == userId && MessagingRepository.parsePollBody(message.body) == null
-        val canDelete = canEdit || (isAdmin && entry.type == "main")
+        val canDelete = canEdit || (isAdmin && !isOwnMessage)
         AlertDialog(
             modifier = Modifier.widthIn(max = 280.dp),
             shape = RoundedCornerShape(24.dp),
@@ -3281,8 +3281,11 @@ private fun ConversationScreen(
                                     actionLoading = true
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            if (canEdit) MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
-                                            else MessagingRepository.adminDeleteMainChannelPost(accessToken, message.id)
+                                            if (canEdit) {
+                                                MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
+                                            } else {
+                                                MessagingRepository.adminDeleteMessage(accessToken, entry.type, message.id)
+                                            }
                                         }
                                         if (result.isSuccess) {
                                             rows.removeAll { it.id == message.id }
