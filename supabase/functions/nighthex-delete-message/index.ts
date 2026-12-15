@@ -16,7 +16,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "Method not allowed." });
 
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return reply(401, { error: "Authentication required." });
 
   const url = Deno.env.get("SUPABASE_URL");
