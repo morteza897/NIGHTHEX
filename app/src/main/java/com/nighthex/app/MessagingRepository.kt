@@ -61,7 +61,8 @@ data class PollVoteSummary(
 
 data class ChatSenderProfile(
     val displayName: String,
-    val username: String
+    val username: String,
+    val avatarUrl: String? = null
 )
 
 data class ChannelDetails(
@@ -511,7 +512,7 @@ object MessagingRepository {
         if (ids.isEmpty()) return RepositoryResult(value = emptyMap())
         val filter = ids.joinToString(",") { encoded(it) }
         val result = request(
-            "user_profiles?id=in.($filter)&select=id,display_name,username",
+            "user_profiles?id=in.($filter)&select=id,display_name,username,avatar_url",
             token
         )
         val raw = result.value ?: return RepositoryResult(error = result.error)
@@ -524,7 +525,8 @@ object MessagingRepository {
                         row.optString("id"),
                         ChatSenderProfile(
                             displayName = row.optString("display_name"),
-                            username = row.optString("username")
+                            username = row.optString("username"),
+                            avatarUrl = row.optString("avatar_url").takeIf { it.isNotBlank() }
                         )
                     )
                 }
