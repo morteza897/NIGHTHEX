@@ -3281,11 +3281,7 @@ private fun ConversationScreen(
                                     actionLoading = true
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            if (canEdit) {
-                                                MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
-                                            } else {
-                                                MessagingRepository.adminDeleteMessage(accessToken, entry.type, message.id)
-                                            }
+                                            MessagingRepository.deleteMessage(accessToken, entry.type, message.id, userId)
                                         }
                                         if (result.isSuccess) {
                                             rows.removeAll { it.id == message.id }
